@@ -1,117 +1,149 @@
-# PaperBot Data Pipeline
+# PaperBot
 
-Pipeline di raccolta dati gratuita/best-effort per preparare dataset di trading dal `2000-01-01` in poi. La pipeline non addestra modelli, non fa backtest, non crea strategie e non interagisce con broker.
+Sistema **Python** multi-stage per costruire dataset azionari S&P 500, addestrare modelli
+di generazione segnali, eseguire backtest e validare progressivamente la robustezza fino a
+una decisione **GO / NO-GO** per paper trading realistico.
 
-## Dati Scaricati
+> Non c'è integrazione broker, non c'è esecuzione ordini: "paper trading readiness" significa
+> **validazione / gating**, non instradamento di ordini reali. Nessuna dashboard/UI è presente
+> nel progetto (rimossa volutamente).
 
-- Market context: `SPY`, `QQQ`, `IWM`, `DIA`, principali indici, volatilita', bond ETF e commodities via yfinance con fallback Stooq.
-- Sector ETFs: SPDR settoriali `XLK`, `XLF`, `XLV`, `XLY`, `XLI`, `XLE`, `XLP`, `XLU`, `XLB`, `XLRE`, `XLC`.
-- Macro FRED: tassi, inflation, labor market, production, consumer sentiment e stress creditizio. Richiede `FRED_API_KEY` gratuita.
-- Treasury curve: dataset combinato creato dai file FRED gia' scaricati.
-- Earnings dates: best effort via yfinance.
-- SEC EDGAR: raw `submissions` e `companyfacts` JSON, usando CIK ricavato dai file `AZIONI/<ticker>/info.parquet`.
-- Market breadth: calcolato localmente dai file `AZIONI/<ticker>/history.parquet`.
+- **Linguaggio:** Python. **Librerie:** pandas, pyarrow, yfinance, requests, catboost, scikit-learn, scipy, rich, lxml.
+- **Esecuzione:** invocazione diretta di script (`python scripts/...`). Nessun packaging/Docker.
+- **Codice:** ~14k righe in `scripts/` (123 entry point). Vedi **[scripts/README.md](scripts/README.md)** per l'indice completo.
 
-## Struttura Output
+---
 
-Tutti i dati aggiuntivi finiscono sotto `DATI_AGGIUNTIVI/`. Il manifest centrale e' scritto in:
+## Struttura del progetto
 
-- `DATI_AGGIUNTIVI/manifests/download_manifest.csv`
-- `DATI_AGGIUNTIVI/manifests/download_manifest.parquet`
+```
+PaperBot/
+├── README.md                  ← questo file
+├── requirements.txt           ← dipendenze (pip install -r)
+├── .env                       ← chiavi opzionali (FRED_API_KEY, SEC_USER_AGENT) — non committato
+├── config/                    ← 7 config JSON condivise (dati, training, signal, backtest, readiness)
+├── scripts/                   ← TUTTO il codice (123 script) — vedi scripts/README.md
+├── docs/                      ← documentazione (audit tecnico datato)
+│
+├── AZIONI/                    ← data lake per-ticker (history/info/...) [gitignored]
+├── DATI_AGGIUNTIVI/           ← dati macro/SEC/sector/breadth + manifest [gitignored]
+├── data_inventory/            ← output audit dati [gitignored]
+│
+├── FULL_DATASET/              ← dataset ML canonico: raw→processed→targets→features→ml_ready [gitignored]
+│
+├── FULL_MODEL/                ← signal engine ibrido (regressor+classifier) [gitignored]
+├── FULL_MODEL_CLASSIFIER/     ← signal engine classifier puro (baseline) [gitignored]
+├── FULL_MODEL_EXPERIMENTS/    ← baseline/ranking variants (ricerca) [gitignored]
+│
+├── SERIOUS_MODEL/             ← pipeline champion (candidati→champion→backtest→readiness) [gitignored]
+├── SERIOUS_RISK_MANAGED/      ← risk overlay gen-1 [gitignored]
+├── SERIOUS_RISK_PHASE3/       ← strategie regime-aware / low-turnover [gitignored]
+├── SERIOUS_RISK_PHASE4/       ← anti-leakage, walk-forward, cost stress, GO/NO-GO [gitignored]
+├── SERIOUS_RISK_PHASE5/ …5_1/ …5_2/  ← point-in-time audit, attribution, reconciliation [gitignored]
+└── SERIOUS_RISK_PHASE6/ …6B_FREE_PIT/ ← costruzione universo point-in-time (proxy + fonti free) [gitignored]
+```
 
-Il manifest abilita resume, skip dei file esistenti, tracciamento errori, tentativi e copertura date.
+> ⚠️ I nomi delle directory di output e dei file in `scripts/` sono **accoppiati al codice**
+> (referenziati per nome dai runner e dai calcoli di path). Non rinominarli/spostarli senza
+> aggiornare i riferimenti. Le cartelle di output sono in `.gitignore` (dati pesanti rigenerabili).
 
-## API Key Opzionali
+---
 
-Crea un file `.env` locale se vuoi usare fonti che richiedono chiavi gratuite:
+## Flusso end-to-end
+
+```
+S&P500 universe + raw data (yfinance/FRED/SEC)
+   → FULL_DATASET/ (processed → targets → features → ml_ready: train/val/test/forward)
+      → SERIOUS_MODEL/ (champion CatBoost + segnali ranked BUY/HOLD/SELL + backtest)
+         → SERIOUS_RISK_MANAGED → PHASE3 (regime) → PHASE4 (anti-leakage/robustness)
+            → PHASE5 / 5.1 / 5.2 (point-in-time audit, attribution)
+               → PHASE6 / 6B (costruzione universo point-in-time) → decisione GO/NO-GO
+```
+
+---
+
+## Setup
+
+```bash
+pip install -r requirements.txt
+```
+
+Chiavi opzionali in `.env` (fonti gratuite):
 
 ```bash
 FRED_API_KEY=la_tua_chiave_fred
 SEC_USER_AGENT=PaperBot/1.0 tua_email@example.com
 ```
 
-`SEC_USER_AGENT` non e' una API key, ma SEC richiede un User-Agent descrittivo. Se non lo imposti, la pipeline usa un placeholder e stampa un warning.
+---
 
-## Comandi
+## Comandi principali
 
-Installazione:
-
+**1. Costruzione dataset ML** (output → `FULL_DATASET/`):
 ```bash
-pip install -r requirements.txt
+python scripts/full_run_all.py
 ```
 
-Audit:
-
+**2. Training signal engine** (smoke = veloce, full = lento; valuta `fast` prima di `full`):
 ```bash
-python scripts/00_audit_existing_data.py
+python scripts/model_run_all.py --mode smoke|fast|full          # FULL_MODEL
+python scripts/classifier_run_all.py --mode smoke|fast|full     # FULL_MODEL_CLASSIFIER
 ```
 
-Dry run:
-
+**3. Pipeline champion + backtest + readiness** (output → `SERIOUS_MODEL/`):
 ```bash
-python scripts/09_download_all_missing_data.py --dry-run --start-date 2000-01-01
+python scripts/serious_run_all.py
 ```
 
-Download completo:
+**4. Risk overlay e validazione** (in ordine):
+```bash
+python scripts/risk_run_all.py            # → SERIOUS_RISK_MANAGED
+python scripts/risk_phase3_run_all.py     # → SERIOUS_RISK_PHASE3
+python scripts/risk_phase4_run_all.py     # → SERIOUS_RISK_PHASE4 (GO/NO-GO)
+python scripts/risk_phase5_run_all.py     # → SERIOUS_RISK_PHASE5
+python scripts/risk_phase6b_run_all.py    # → SERIOUS_RISK_PHASE6B_FREE_PIT
+```
 
+**Acquisizione dati aggiuntivi** (legacy, → `DATI_AGGIUNTIVI/`):
 ```bash
 python scripts/09_download_all_missing_data.py --resume --start-date 2000-01-01
-```
-
-Solo benchmark:
-
-```bash
-python scripts/09_download_all_missing_data.py --only market --resume --start-date 2000-01-01
-```
-
-Solo macro:
-
-```bash
-python scripts/09_download_all_missing_data.py --only macro --resume --start-date 2000-01-01
-```
-
-Solo SEC:
-
-```bash
-python scripts/09_download_all_missing_data.py --only sec --resume --start-date 2000-01-01
-```
-
-Validazione:
-
-```bash
 python scripts/10_validate_additional_data.py
 ```
 
-## Anti Rate Limit
+Indice completo degli script: **[scripts/README.md](scripts/README.md)**.
 
-La pipeline usa:
+---
 
-- sleep con jitter;
-- retry con backoff esponenziale;
-- cooldown su errori tipo 429;
-- manifest per resume;
-- scaricamento sequenziale di default;
-- `--max-workers` basso di default.
+## Artefatti utili da consultare (output, dopo l'esecuzione)
 
-Per SEC la velocita' e' mantenuta conservativa. Per Nasdaq non viene fatto scraping aggressivo: gli earnings sono best effort via yfinance; se non disponibili, il fallimento viene loggato senza bloccare il resto.
+| File | Cosa contiene |
+|------|---------------|
+| `FULL_DATASET/ml_ready/{train,validation,test,forward}.parquet` | dataset finale per i modelli |
+| `SERIOUS_MODEL/models/champion/champion_metadata.json` | champion selezionato + metriche |
+| `SERIOUS_MODEL/signals/latest_signals.csv` | ultimi segnali ranked BUY/HOLD/SELL |
+| `SERIOUS_MODEL/reports/backtest_summary.csv` | metriche per strategia |
+| `SERIOUS_RISK_PHASE4/audit/go_no_go_decision.json` | decisione GO/NO-GO + metriche realistic-cost |
+| `SERIOUS_RISK_PHASE6B_FREE_PIT/reports/phase6b_go_no_go.md` | ultima decisione point-in-time |
 
-## Pipeline Modello e Risk
+---
 
-Il training del Signal Engine e le fasi di validazione/risk si lanciano da CLI:
+## Stato attuale (verificato)
 
-```bash
-python scripts/model_run_all.py --mode smoke   # verifica veloce end-to-end
-python scripts/model_run_all.py --mode fast    # training ridotto
-python scripts/model_run_all.py --mode full    # training completo (lento)
-```
+- **Champion:** `FULL_MODEL_CLASSIFIER_full` (il classifier baseline batte i candidati fast in SERIOUS_MODEL).
+- **Performance backtest (realistic cost):** Sharpe ~1.62, CAGR ~0.42, max drawdown ~-0.20.
+- **Blocker aperto — survivorship / point-in-time:** l'universo usa i **costituenti correnti** S&P 500
+  (Wikipedia), quindi manca una membership storica **point-in-time** verificata. Le fasi 5/6/6B hanno
+  tentato di costruirla (anche da fonti gratuite cross-source) ma l'ultima decisione resta
+  **`FREE_PIT_INCONCLUSIVE`** (`ONLY_PROXY_AVAILABLE`). Il GO pieno al paper trading è quindi **bloccato**
+  finché non si ottiene un universo point-in-time storico affidabile.
 
-Non lanciare `full` finche' `fast` non e' stato valutato: `full` usa molti piu' dati e iterazioni. Output in `FULL_MODEL/` (`models/`, `predictions/`, `signals/`, `reports/`, `logs/`).
+---
 
-## Limiti Noti
+## Convenzioni e limiti
 
-- FRED richiede una API key gratuita.
-- Earnings dates gratuite possono essere incomplete o limitate.
-- SEC raw JSON non viene trasformato in feature in questa fase.
-- I fondamentali vanno allineati in modo causale in una fase successiva, usando date di pubblicazione/filing.
-- Il dataset corrente puo' avere survivorship bias se i ticker in `AZIONI/` sono solo costituenti attuali.
-- Questa pipeline prepara i dati; training e backtest sono volutamente esclusi.
+- Modelli: CatBoost. Target: `excess_return_5d`, `target_top_20pct_5d`, `target_buy_hold_sell_5d`.
+- Split temporali (da `config/`): train 2000–2018, validation 2019–2021, test 2022–2024, forward 2025→oggi.
+- Nessun test pytest formale: la verifica è basata su runner + report/status JSON generati.
+- FRED richiede API key gratuita; earnings gratuiti possono essere incompleti; SEC raw JSON non ancora
+  trasformato in feature; i fondamentali vanno allineati causalmente per data di filing.
+- Documentazione di approfondimento (snapshot audit datato, parzialmente storico): `docs/project-audit-2026-05-28.txt`.
