@@ -1,0 +1,26 @@
+# PREPARATO — NON abilitare senza conferma esplicita dell'utente.
+# Avvia IB Gateway (paper) headless via IBC + Xvfb + x11vnc + noVNC (:6080).
+# Il login al conto paper va fatto manualmente dall'utente via noVNC.
+#
+# Per installarlo (solo dopo conferma):
+#   sudo cp deploy/ibgateway-paper.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now ibgateway-paper.service
+[Unit]
+Description=IB Gateway paper (IBC headless + noVNC)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Environment=DISPLAY_NUM=99
+Environment=IBC_GATEWAY_START=/root/ibc/gatewaystart-paper.sh
+ExecStart=/usr/local/bin/ibgateway-ibc-gui-run
+Restart=on-failure
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=ibgateway-paper
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,20 @@
+[Unit]
+Description=Trady API (FastAPI read-only IBKR paper bridge on 127.0.0.1:8000)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/root/PaperBot/apps/trady-api
+# .env opzionale (il codice ha default sensati); "-" => non fallire se assente
+EnvironmentFile=-/root/PaperBot/apps/trady-api/.env
+ExecStart=/root/PaperBot/.venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000 --loop asyncio
+Restart=always
+RestartSec=3
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=trady-api
+
+[Install]
+WantedBy=multi-user.target

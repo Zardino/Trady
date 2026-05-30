@@ -21,6 +21,7 @@ import {
   Zap,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { TotalBalanceCard } from "@/components/total-balance-card";
 
 /* ============================================================================
  * Trady Dashboard — replica statica 1:1 dello screenshot di riferimento.
@@ -251,7 +252,9 @@ function Topbar() {
 function KpiGrid() {
   return (
     <section className="kpi-grid">
-      {kpis.map((kpi) => {
+      {/* Total Balance: unica card collegata a dati reali (IBKR paper, read-only). */}
+      <TotalBalanceCard />
+      {kpis.slice(1).map((kpi) => {
         const Icon = kpi.icon;
         return (
           <article className="kpi-card" key={kpi.label}>

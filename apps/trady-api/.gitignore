@@ -1,0 +1,11 @@
+# Config reale con valori locali: MAI committare
+.env
+.env.local
+
+# Ma teniamo versionato il template
+!.env.example
+
+__pycache__/
+*.pyc
+*.pyo
+.venv/

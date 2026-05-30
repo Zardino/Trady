@@ -2808,3 +2808,58 @@ body {
   height: auto;
   margin-top: 0;
 }
+
+/* ==========================================================================
+   TOTAL BALANCE CARD (interattiva)
+   Unica card con dati reali (IBKR paper, read-only) + occhiolino + animazioni.
+   Tutto scoped a .tb-card / .tb-* per non toccare le altre card.
+   ========================================================================== */
+
+/* la detail-line non deve ereditare la freccia "↑ " delle altre KPI */
+.tb-card > .tb-detail::before { content: ""; }
+
+.tb-card .tb-detail {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 3px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.tb-card .tb-detail--ok { color: var(--green); }
+.tb-card .tb-detail--warn { color: #f59e0b; }
+
+.tb-dot {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.tb-dot--ok { background: var(--green); animation: tb-pulse 2.1s ease-out infinite; }
+.tb-dot--warn { background: #f59e0b; }
+
+@keyframes tb-pulse {
+  0%   { box-shadow: 0 0 0 0 rgba(16, 211, 150, 0.45); }
+  70%  { box-shadow: 0 0 0 6px rgba(16, 211, 150, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(16, 211, 150, 0); }
+}
+
+.tb-card .tb-value { animation: tb-fade-up 420ms ease both; }
+.tb-card .tb-value--muted { color: #94a3b8; font-size: 22px; }
+
+@keyframes tb-fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.tb-card .kpi-eye-button {
+  transition: color 150ms ease, background 150ms ease, transform 150ms ease;
+}
+.tb-card .kpi-eye-button:hover { transform: scale(1.1); }
+.tb-card .kpi-eye-button:active { transform: scale(0.94); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tb-card .tb-value { animation: none; }
+  .tb-dot--ok { animation: none; }
+}
