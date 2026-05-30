@@ -1,0 +1,24 @@
+[Unit]
+Description=PaperBot Trady Dashboard (Next.js dev server on :3001)
+Documentation=https://vmi3300392.tail05268b.ts.net/
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/root/PaperBot/apps/trady-web
+Environment=NODE_ENV=development
+# Bind su 0.0.0.0:3001 => raggiungibile sia via IP Tailscale (100.108.181.75:3001)
+# sia via `tailscale serve` (proxy su 127.0.0.1:3001 -> http://vmi3300392.tail05268b.ts.net/).
+ExecStart=/usr/bin/node /root/PaperBot/apps/trady-web/node_modules/next/dist/bin/next dev -H 0.0.0.0 -p 3001
+Restart=always
+RestartSec=3
+KillSignal=SIGINT
+TimeoutStopSec=20
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=paperbot-dashboard
+
+[Install]
+WantedBy=multi-user.target

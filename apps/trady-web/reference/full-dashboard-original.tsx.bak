@@ -1,0 +1,2385 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import type { CSSProperties } from "react";
+import {
+  AlertTriangle,
+  Bell,
+  Briefcase,
+  Camera,
+  ChevronDown,
+  ChevronRight,
+  CircleDollarSign,
+  Database,
+  Eye,
+  EyeOff,
+  Gauge,
+  Globe2,
+  LineChart,
+  Lock,
+  Maximize,
+  MessageSquare,
+  MoreHorizontal,
+  Plus,
+  Search,
+  Settings,
+  Shield,
+  SlidersHorizontal,
+  Sparkles,
+  Star,
+  UserRound,
+  WalletCards,
+  Zap,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import {
+  type AccountProfile,
+  type AllocationResponse,
+  type BrokerSnapshot,
+  errorResource,
+  fetchJson,
+  type MarketSearchResult,
+  type NotificationSummary,
+  type ResourceResponse,
+  type SystemIssue,
+  type SystemStatus as SystemSnapshot,
+  type TradeRecord,
+} from "@/lib/trady-api";
+
+const CANVAS_WIDTH = 1672;
+const CANVAS_HEIGHT = 941;
+const SHOW_PIXEL_REFERENCE = process.env.NEXT_PUBLIC_SHOW_PIXEL_REFERENCE === "true";
+const EMPTY_DASHBOARD_MODE = true;
+
+const DASHBOARD_WIREFRAME_SECTIONS = {
+  1: "Sidebar principale verticale",
+  2: "Box grande sidebar",
+  3: "Box piccolo sidebar",
+  4: "Search/input top left",
+  5: "Selector data/orario",
+  6: "Header button 1",
+  7: "Header button 2",
+  8: "Account/profile box",
+  9: "KPI card 1",
+  10: "KPI card 2",
+  11: "KPI card 3",
+  12: "KPI card 4",
+  13: "Main performance card",
+  14: "Right top card",
+  15: "Right middle card",
+  16: "Right bottom card",
+  17: "Bottom left card",
+  18: "Bottom center/right card",
+} as const;
+
+type LiveKpis = {
+  totalBalance: string;
+  totalDetail: string;
+  totalBalanceValue?: number;
+  dailyPnl: string;
+  dailyDetail: string;
+  dailyPnlValue?: number;
+  weeklyReturn: string;
+  weeklyDetail: string;
+  openPositions: string;
+  openDetail: string;
+};
+
+type NavItem = {
+  id: SectionId;
+  label: string;
+  icon: LucideIcon;
+  badge?: string;
+};
+
+type SectionId = "dashboard" | "markets" | "portfolio" | "orders" | "signals" | "risk" | "settings";
+
+type Kpi = {
+  label: string;
+  value: string;
+  detail: string;
+  icon: LucideIcon;
+  tone: "blue" | "green" | "purple" | "orange";
+};
+
+type SystemItem = {
+  label: string;
+  value: string;
+  detail: string;
+  icon: LucideIcon;
+  tone?: "ok" | "warning" | "error" | "unavailable";
+};
+
+type OpenOrder = {
+  id?: string;
+  portfolio_id?: string;
+  strategy_name?: string;
+  symbol?: string;
+  side?: string;
+  order_type?: string;
+  quantity?: number;
+  requested_price?: number;
+  cash_reserved?: number;
+  status?: string;
+  reason?: string;
+  created_at?: string;
+  error_message?: string | null;
+  intent?: {
+    portfolio_id?: number | string;
+    virtual_portfolio_id?: string;
+    symbol?: string;
+    side?: string;
+    quantity?: number;
+    estimated_price?: number;
+    sector?: string;
+  };
+};
+
+type VirtualPosition = {
+  id: string;
+  portfolio_id: string;
+  symbol: string;
+  quantity: number;
+  average_price: number;
+  market_price: number;
+  market_value: number;
+  unrealized_pnl: number;
+  realized_pnl: number;
+  updated_at: string;
+  status: string;
+};
+
+type VirtualTrade = {
+  id: string;
+  portfolio_id: string;
+  order_id: string;
+  symbol: string;
+  side: string;
+  quantity: number;
+  fill_price: number;
+  commission: number;
+  realized_pnl: number;
+  executed_at: string;
+};
+
+type PortfolioSnapshot = {
+  id: number;
+  portfolio_id?: string;
+  name: string;
+  strategy_name?: string;
+  display_name?: string;
+  description?: string;
+  strategy_type?: string;
+  strategy_module?: string;
+  model: string;
+  timeframe: string;
+  capital_weight: number;
+  universe?: string[];
+  enabled?: boolean;
+  mode?: string;
+  risk_profile?: string;
+  max_position_size_eur?: number;
+  ml_enabled?: boolean;
+  ml_status?: {
+    enabled: boolean;
+    model_name: string;
+    status: string;
+    last_trained_at?: string | null;
+    confidence_threshold?: number;
+    latest_signal?: string;
+    latest_confidence?: number | null;
+  };
+  backtest?: {
+    status: string;
+    capital_initial?: number | null;
+    capital_final?: number | null;
+    return_percent?: number | null;
+    max_drawdown?: number | null;
+    win_rate?: number | null;
+    trades?: number;
+    profit_factor?: number | null;
+  };
+  pnl_today_pct: number | null;
+  open_positions: number;
+  last_signal: string;
+  latest_confidence?: number | null;
+  risk_status?: string;
+  status: string;
+  source?: string;
+  updated_at: string;
+  starting_cash?: number;
+  cash_available?: number;
+  cash_reserved?: number;
+  realized_pnl?: number;
+  unrealized_pnl?: number;
+  total_equity?: number;
+  positions_value?: number;
+  exposure_pct?: number;
+  currency?: string;
+  trading_enabled?: boolean;
+  paper_internal_enabled?: boolean;
+  open_orders?: number;
+  alerts?: string[];
+  positions?: VirtualPosition[];
+  orders?: OpenOrder[];
+  trades?: VirtualTrade[];
+};
+
+type VirtualPortfolioSummaryPayload = {
+  selected_portfolio_id: string;
+  total_equity: number;
+  cash_available: number;
+  cash_reserved: number;
+  positions_value: number;
+  realized_pnl: number;
+  unrealized_pnl: number;
+  total_pnl: number;
+  exposure_pct: number;
+  open_positions: number;
+  open_orders: number;
+  currency: string;
+  generated_at: string;
+};
+
+type PortfolioPerformancePayload = {
+  series: unknown[];
+  portfolios: unknown[];
+};
+
+type PerformanceChartState = "loading" | "configured" | "not_configured" | "error" | "empty";
+
+type PerformancePoint = {
+  date: string;
+  equity: number;
+  benchmark?: number;
+  volume?: number;
+};
+
+type PortfolioPanelRow = {
+  id: number;
+  portfolioId: string;
+  name: string;
+  description: string;
+  strategyType: string;
+  model: string;
+  timeframe: string;
+  capitalWeightLabel: string;
+  totalValueLabel: string;
+  pnlLabel: string;
+  exposureLabel: string;
+  topAssetsLabel: string;
+  statusLabel: string;
+  mlStatusLabel: string;
+  latestSignalLabel: string;
+  confidenceLabel: string;
+  riskStatusLabel: string;
+  backtestLabel: string;
+  sourceLabel: string;
+  cashLabel: string;
+  reservedCashLabel: string;
+  realizedPnlLabel: string;
+  unrealizedPnlLabel: string;
+  openOrdersLabel: string;
+  updatedAtLabel: string;
+  positions: VirtualPosition[];
+  orders: OpenOrder[];
+  trades: VirtualTrade[];
+  alerts: string[];
+  connected: boolean;
+};
+
+const data = {
+  nav: [
+    { id: "dashboard", label: "Dashboard", icon: WalletCards },
+    { id: "markets", label: "Markets", icon: LineChart },
+    { id: "portfolio", label: "Portfolio", icon: Briefcase },
+    { id: "orders", label: "Orders", icon: Database },
+    { id: "signals", label: "Signals", icon: Zap, badge: "3" },
+    { id: "risk", label: "Risk", icon: Shield },
+    { id: "settings", label: "Settings", icon: Settings },
+  ] satisfies NavItem[],
+};
+
+const candles = [
+  [64, 278, 16, "up"], [84, 265, 42, "down"], [104, 252, 54, "up"], [124, 246, 35, "down"],
+  [144, 236, 57, "up"], [164, 226, 48, "up"], [184, 211, 73, "up"], [204, 199, 52, "down"],
+  [224, 187, 67, "up"], [244, 174, 92, "up"], [264, 152, 70, "down"], [284, 120, 132, "up"],
+  [304, 112, 102, "down"], [324, 128, 93, "down"], [344, 145, 68, "up"], [364, 161, 76, "down"],
+  [384, 176, 58, "down"], [404, 182, 44, "up"], [424, 191, 40, "down"], [444, 196, 35, "up"],
+  [464, 202, 31, "down"], [484, 208, 36, "down"], [504, 214, 42, "down"], [524, 218, 33, "up"],
+  [544, 224, 37, "down"], [564, 229, 44, "down"], [584, 235, 36, "up"], [604, 224, 69, "up"],
+  [624, 211, 84, "up"], [644, 196, 75, "up"], [664, 180, 91, "up"], [684, 159, 100, "up"],
+  [704, 142, 110, "up"], [724, 121, 93, "down"], [744, 137, 72, "down"], [764, 153, 66, "up"],
+  [784, 146, 61, "up"], [804, 134, 55, "up"], [824, 126, 62, "up"], [844, 119, 54, "up"],
+] as const;
+
+const fallbackPortfolioDefinitions = [
+  ["Momentum Trend", "momentum_trend", "Momentum Trend Scaffold", "Follows liquid stocks with persistent upward momentum.", "balanced"],
+  ["Mean Reversion", "mean_reversion", "Rebound Probability Classifier", "Buys temporary weakness on liquid assets and exits near the mean.", "medium_low"],
+  ["Breakout Volatility", "breakout_volatility", "Breakout Volatility Scaffold", "Trades confirmed range breaks with volume and volatility expansion.", "balanced"],
+  ["Pullback RSI", "pullback_rsi", "Pullback RSI Scaffold", "Waits for RSI pullbacks inside broader trend conditions.", "balanced"],
+  ["Moving Average Cross", "moving_average_cross", "Moving Average Cross Scaffold", "Prepares fast and slow moving-average cross signals.", "balanced"],
+  ["Volume Spike", "volume_spike", "Volume Spike Scaffold", "Tracks abnormal volume expansion before paper decisions.", "balanced"],
+  ["Defensive Low Volatility", "defensive_low_volatility", "Defensive Low Volatility Scaffold", "Defensive allocation focused on stable low-volatility assets.", "balanced"],
+  ["Sector Rotation", "sector_rotation", "Sector Rotation Scaffold", "Prepares relative-strength rotation across sectors.", "balanced"],
+  ["Gap Continuation", "gap_continuation", "Gap Continuation Scaffold", "Paper-only short-term gap continuation or failure signals.", "balanced"],
+  ["AI Signal Strategy", "ai_signal_strategy", "AI Signal Strategy Scaffold", "Reserved for future ML and AI model output integration.", "balanced"],
+] as const;
+
+const placeholderPortfolioRows: PortfolioPanelRow[] = fallbackPortfolioDefinitions.map(([name, strategyType, model, description, riskProfile], index) => ({
+  id: index + 1,
+  portfolioId: strategyType,
+  name,
+  description,
+  strategyType,
+  model,
+  timeframe: index === 7 ? "5min" : "1d",
+  capitalWeightLabel: "10.0%",
+  totalValueLabel: "Not connected",
+  pnlLabel: "Not connected",
+  exposureLabel: "1.000 €",
+  topAssetsLabel: "Universe not configured",
+  statusLabel: "not_configured",
+  mlStatusLabel: "not_trained",
+  latestSignalLabel: "HOLD",
+  confidenceLabel: "Unavailable",
+  riskStatusLabel: `blocked · ${riskProfile}`,
+  backtestLabel: "not_configured",
+  sourceLabel: "local fallback config",
+  cashLabel: "Not connected",
+  reservedCashLabel: "Not connected",
+  realizedPnlLabel: "Not connected",
+  unrealizedPnlLabel: "Not connected",
+  openOrdersLabel: "Not connected",
+  updatedAtLabel: "Unavailable",
+  positions: [],
+  orders: [],
+  trades: [],
+  alerts: ["Virtual ledger API is not connected."],
+  connected: false,
+}));
+
+export default function Home() {
+  const [scale, setScale] = useState(1);
+  const [liveKpis, setLiveKpis] = useState<LiveKpis | null>(null);
+  const [brokerSnapshot, setBrokerSnapshot] = useState<BrokerSnapshot | null>(null);
+  const [now, setNow] = useState<Date | null>(null);
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [activeSection, setActiveSection] = useState<SectionId>("dashboard");
+  const [account, setAccount] = useState<ResourceResponse<AccountProfile> | null>(null);
+  const [notifications, setNotifications] = useState<ResourceResponse<NotificationSummary> | null>(null);
+  const [trades, setTrades] = useState<ResourceResponse<TradeRecord[]> | null>(null);
+  const [topTrades, setTopTrades] = useState<ResourceResponse<TradeRecord[]> | null>(null);
+  const [allocation, setAllocation] = useState<ResourceResponse<AllocationResponse> | null>(null);
+  const [system, setSystem] = useState<SystemSnapshot | null>(null);
+  const [issues, setIssues] = useState<ResourceResponse<SystemIssue[]> | null>(null);
+  const [performance, setPerformance] = useState<ResourceResponse<PortfolioPerformancePayload> | null>(null);
+  const [orders, setOrders] = useState<ResourceResponse<OpenOrder[]> | null>(null);
+  const [portfolios, setPortfolios] = useState<ResourceResponse<PortfolioSnapshot[]> | null>(null);
+  const [portfolioSummary, setPortfolioSummary] = useState<ResourceResponse<VirtualPortfolioSummaryPayload> | null>(null);
+  const [selectedPortfolioId, setSelectedPortfolioId] = useState<string>("all");
+  const [selectedTrade, setSelectedTrade] = useState<TradeRecord | null>(null);
+  const [selectedIssue, setSelectedIssue] = useState<SystemIssue | null>(null);
+
+  useEffect(() => {
+    const updateScale = () => {
+      const nextScale = Math.min(window.innerWidth / CANVAS_WIDTH, window.innerHeight / CANVAS_HEIGHT);
+      setScale(nextScale);
+    };
+
+    updateScale();
+    window.addEventListener("resize", updateScale);
+    return () => window.removeEventListener("resize", updateScale);
+  }, [selectedPortfolioId]);
+
+  useEffect(() => {
+    const saved = window.localStorage.getItem("trady-theme");
+    const initialTheme = saved === "light" ? "light" : "dark";
+    setTheme(initialTheme);
+    document.documentElement.dataset.theme = initialTheme;
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    window.localStorage.setItem("trady-theme", theme);
+  }, [theme]);
+
+  useEffect(() => {
+    setNow(new Date());
+    const interval = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    let abortController: AbortController | null = null;
+
+    const fetchDashboardData = async () => {
+      abortController?.abort();
+      abortController = new AbortController();
+
+      try {
+        const [
+          snapshotResult,
+          systemStatusResult,
+          accountProfileResult,
+          notificationSummaryResult,
+          tradesListResult,
+          topTradesListResult,
+          allocationDataResult,
+          issuesDataResult,
+          performanceDataResult,
+          ordersResult,
+          portfoliosResult,
+          portfolioSummaryResult,
+        ] = await Promise.allSettled([
+          fetchJson<BrokerSnapshot>("/broker/snapshot", abortController.signal),
+          fetchJson<SystemSnapshot>("/system/status", abortController.signal),
+          fetchJson<ResourceResponse<AccountProfile>>("/dashboard/account", abortController.signal),
+          fetchJson<ResourceResponse<NotificationSummary>>("/dashboard/notifications", abortController.signal),
+          fetchJson<ResourceResponse<TradeRecord[]>>("/dashboard/trades", abortController.signal),
+          fetchJson<ResourceResponse<TradeRecord[]>>("/dashboard/top-trades", abortController.signal),
+          fetchJson<ResourceResponse<AllocationResponse>>("/dashboard/allocation", abortController.signal),
+          fetchJson<ResourceResponse<SystemIssue[]>>("/dashboard/system-issues", abortController.signal),
+          fetchJson<ResourceResponse<PortfolioPerformancePayload>>("/dashboard/portfolio-performance", abortController.signal),
+          fetchJson<OpenOrder[]>("/orders", abortController.signal),
+          fetchJson<PortfolioSnapshot[]>("/portfolios", abortController.signal),
+          fetchJson<VirtualPortfolioSummaryPayload>(`/portfolios/summary?selected_portfolio_id=${encodeURIComponent(selectedPortfolioId)}`, abortController.signal),
+        ]);
+        if (!active) return;
+
+        const snapshot = settledValue(snapshotResult);
+        const portfolioRows = settledValue(portfoliosResult);
+        const summary = settledValue(portfolioSummaryResult) ?? (portfolioRows ? summaryFromPortfolios(portfolioRows, selectedPortfolioId) : null);
+        const derivedOrders = portfolioRows ? ordersFromPortfolios(portfolioRows) : [];
+        const derivedTrades = portfolioRows ? tradesFromPortfolios(portfolioRows) : [];
+        const derivedAllocation = portfolioRows ? allocationFromPortfolios(portfolioRows) : null;
+
+        setLiveKpis(snapshot ? kpisFromBrokerSnapshot(snapshot) : null);
+        setBrokerSnapshot(snapshot);
+        setSystem(settledValue(systemStatusResult) ?? fallbackSystemStatus(snapshot));
+        setAccount(accountProfileResult.status === "fulfilled" ? accountProfileResult.value : accountFromSnapshot(snapshot));
+        setNotifications(resourceFromSettled(notificationSummaryResult, { unread: 0, capped: 0 }, "Notifications endpoint unavailable"));
+        setTrades(
+          tradesListResult.status === "fulfilled"
+            ? tradesListResult.value
+            : {
+                status: derivedTrades.length ? "ready" : "unavailable",
+                data: derivedTrades,
+                message: derivedTrades.length ? "Derived from Virtual Portfolio Engine trades." : "Broker and virtual trades unavailable.",
+                generated_at: new Date().toISOString(),
+              },
+        );
+        setTopTrades(
+          topTradesListResult.status === "fulfilled"
+            ? topTradesListResult.value
+            : {
+                status: derivedTrades.length ? "ready" : "unavailable",
+                data: [...derivedTrades].sort((left, right) => numberOrZero(right.pnl) - numberOrZero(left.pnl)).slice(0, 8),
+                message: derivedTrades.length ? "Derived from Virtual Portfolio Engine trades." : "Top trades unavailable.",
+                generated_at: new Date().toISOString(),
+              },
+        );
+        setAllocation(allocationDataResult.status === "fulfilled" && allocationDataResult.value.status !== "unavailable" ? allocationDataResult.value : derivedAllocation ?? errorResource<AllocationResponse>({ total: 0, items: [] }, "Allocation unavailable"));
+        setIssues(resourceFromSettled(issuesDataResult, [], "System issues endpoint unavailable"));
+        setPerformance(resourceFromSettled(performanceDataResult, { series: [], portfolios: [] }, "Portfolio performance unavailable"));
+        setOrders(
+          ordersResult.status === "fulfilled"
+            ? { status: ordersResult.value.length ? "ready" : "empty", data: ordersResult.value, message: ordersResult.value.length ? "" : "No open orders available." }
+            : { status: derivedOrders.length ? "ready" : "unavailable", data: derivedOrders, message: derivedOrders.length ? "Derived from portfolio ledger." : "Open orders endpoint unavailable" },
+        );
+        setPortfolios(
+          portfolioRows
+            ? { status: portfolioRows.length ? "ready" : "empty", data: portfolioRows, message: portfolioRows.length ? "" : "Portfolio registry is empty" }
+            : errorResource<PortfolioSnapshot[]>([], "Portfolio endpoint unavailable"),
+        );
+        setPortfolioSummary(
+          summary
+            ? { status: "ready", data: summary, message: portfolioSummaryResult.status === "fulfilled" ? "" : "Derived from portfolio ledger list." }
+            : errorResource<VirtualPortfolioSummaryPayload>(emptyVirtualSummary(), "Virtual portfolio summary unavailable"),
+        );
+      } catch (error) {
+        if ((error as Error).name !== "AbortError" && active) {
+          setAccount(errorResource<AccountProfile>(emptyAccount(), "Backend unavailable"));
+          setBrokerSnapshot(null);
+          setNotifications(errorResource<NotificationSummary>({ unread: 0, capped: 0 }, "Backend unavailable"));
+          setTrades(errorResource<TradeRecord[]>([], "Broker trades unavailable"));
+          setTopTrades(errorResource<TradeRecord[]>([], "Broker trades unavailable"));
+          setAllocation(errorResource<AllocationResponse>({ total: 0, items: [] }, "Allocation unavailable"));
+          setIssues(errorResource<SystemIssue[]>([], "System issues unavailable"));
+          setPerformance(errorResource<PortfolioPerformancePayload>({ series: [], portfolios: [] }, "Performance unavailable"));
+          setOrders(errorResource<OpenOrder[]>([], "Open orders endpoint unavailable"));
+          setPortfolios(errorResource<PortfolioSnapshot[]>([], "Portfolio endpoint unavailable"));
+          setPortfolioSummary(errorResource<VirtualPortfolioSummaryPayload>(emptyVirtualSummary(), "Virtual portfolio summary unavailable"));
+        }
+      }
+    };
+
+    fetchDashboardData();
+    const interval = window.setInterval(fetchDashboardData, 5000);
+
+    return () => {
+      active = false;
+      abortController?.abort();
+      window.clearInterval(interval);
+    };
+  }, []);
+
+  if (EMPTY_DASHBOARD_MODE) {
+    return (
+      <DashboardWireframeView
+        scale={scale}
+        kpis={liveKpis}
+        portfolioSummary={portfolioSummary}
+        portfolios={portfolios}
+        selectedPortfolioId={selectedPortfolioId}
+        performance={performance}
+        allocation={allocation}
+        system={system}
+        issues={issues}
+      />
+    );
+  }
+
+  return (
+    <main className="dashboard-viewport" aria-label="Trady dashboard">
+      <section className={`trade-page theme-${theme}`} style={{ transform: `scale(${scale})` }}>
+        <Sidebar
+          activeSection={activeSection}
+          onSectionChange={setActiveSection}
+          theme={theme}
+          onThemeChange={() => setTheme((current) => current === "dark" ? "light" : "dark")}
+          account={account}
+          issues={issues}
+        />
+        <section className="trade-main">
+          <Topbar now={now} account={account} notifications={notifications} />
+          <KpiGrid kpis={liveKpis} portfolioSummary={portfolioSummary} portfolios={portfolios} selectedPortfolioId={selectedPortfolioId} />
+          <MainContent
+            activeSection={activeSection}
+            performance={performance}
+            trades={trades}
+            snapshot={brokerSnapshot}
+            allocation={allocation}
+            orders={orders}
+            portfolios={portfolios}
+            portfolioSummary={portfolioSummary}
+            selectedPortfolioId={selectedPortfolioId}
+            onPortfolioSelect={setSelectedPortfolioId}
+            onSelectTrade={setSelectedTrade}
+          />
+        </section>
+        <RightRail topTrades={topTrades} allocation={allocation} system={system} issues={issues} onSelectTrade={setSelectedTrade} onSelectIssue={setSelectedIssue} />
+        {SHOW_PIXEL_REFERENCE ? (
+          <img
+            className="pixel-lock-reference"
+            src="/exact_trading_dashboard.png"
+            alt=""
+            width={CANVAS_WIDTH}
+            height={CANVAS_HEIGHT}
+            draggable={false}
+            aria-hidden="true"
+          />
+        ) : null}
+        {selectedTrade ? <TradeDrawer trade={selectedTrade} onClose={() => setSelectedTrade(null)} /> : null}
+        {selectedIssue ? <IssueDrawer issue={selectedIssue} onClose={() => setSelectedIssue(null)} /> : null}
+      </section>
+    </main>
+  );
+}
+
+function WireframeRealPerformanceCard({ performance }: { performance: ResourceResponse<PortfolioPerformancePayload> | null }) {
+  const performancePoints = useMemo(() => parsePerformanceSeries(performance?.data.series ?? []), [performance]);
+  const chartState = getPerformanceState(performance, performancePoints);
+  const hasRealSeries = chartState === "configured";
+
+  return (
+    <section className="chart-panel">
+      <div className="chart-toolbar">
+        <ChartToolbar />
+        <div className="market-tabs">
+          <strong>Portfolios</strong>
+          <Star size={15} fill="#fbbf24" />
+          {["1D", "1W", "1M", "3M", "YTD"].map((item) => <button key={item} className={item === "1M" ? "active" : ""} type="button">{item}</button>)}
+          <button type="button">All</button>
+          <button className="indicators" type="button">Portfolio selector <ChevronDown size={13} /></button>
+        </div>
+        <div className="chart-actions">
+          <ChartActionButton label="Chart settings" icon={Settings} />
+          <ChartActionButton label="Fullscreen chart" icon={Maximize} />
+          <ChartActionButton label="Capture chart" icon={Camera} />
+          <ChartActionButton label="Snapshot layout" icon={Camera} />
+        </div>
+      </div>
+      <div className="ohlc">
+        <strong>Portfolio performance · real history</strong>
+        <span><b>{hasRealSeries ? "Live series" : "Waiting for real portfolio history"}</b></span>
+      </div>
+      <div className="indicator-labels">
+        <p>Selected portfolios <b className="orange">All configured</b></p>
+        <p>Timeframe <b className="blue">1M</b></p>
+        <p>Status <b className={hasRealSeries ? "blue" : "red"}>{hasRealSeries ? "Ready" : "Data unavailable"}</b></p>
+        <button type="button">⌃</button>
+      </div>
+      {hasRealSeries ? <ChartSvg points={performancePoints} /> : <div className="wireframe-real-chart-canvas" />}
+      <div className="volume-label">Capital flow <b>{hasRealSeries ? "live" : "not configured"}</b></div>
+      <div className="tv-mark">TV</div>
+      <div className="chart-footer">Portfolio view <span>%</span> <span>log</span> <span>auto</span></div>
+    </section>
+  );
+}
+
+function DashboardWireframeView({
+  scale,
+  kpis,
+  portfolioSummary,
+  portfolios,
+  selectedPortfolioId,
+  performance,
+  allocation,
+  system,
+  issues,
+}: {
+  scale: number;
+  kpis: LiveKpis | null;
+  portfolioSummary: ResourceResponse<VirtualPortfolioSummaryPayload> | null;
+  portfolios: ResourceResponse<PortfolioSnapshot[]> | null;
+  selectedPortfolioId: string;
+  performance: ResourceResponse<PortfolioPerformancePayload> | null;
+  allocation: ResourceResponse<AllocationResponse> | null;
+  system: SystemSnapshot | null;
+  issues: ResourceResponse<SystemIssue[]> | null;
+}) {
+  void DASHBOARD_WIREFRAME_SECTIONS;
+
+  return (
+    <main className="dashboard-viewport" aria-label="Trady dashboard wireframe shell">
+      <section className="trade-page theme-dark" style={{ transform: `scale(${scale})` }}>
+        <WireframeStaticSidebar />
+        <section className="trade-main">
+          <WireframeStaticTopbar />
+          <WireframeKpiGrid
+            kpis={kpis}
+            portfolioSummary={portfolioSummary}
+            portfolios={portfolios}
+            selectedPortfolioId={selectedPortfolioId}
+          />
+          <div className="wireframe-section-contents" data-section-id="13" data-section-name="main-performance-card">
+            <WireframeRealPerformanceCard performance={performance} />
+          </div>
+          <section className="wireframe-bottom-grid">
+            <section className="trades-panel bottom-panel wireframe-placeholder-panel" data-section-id="17" data-section-name="bottom-left-recent-orders-placeholder" />
+            <section className="portfolio-card bottom-panel wireframe-placeholder-panel" data-section-id="18" data-section-name="bottom-center-right-placeholder" />
+          </section>
+        </section>
+        <aside className="right-rail">
+          <section className="watch-panel rail-panel wireframe-placeholder-panel" data-section-id="14" data-section-name="right-top-empty-card" />
+          <div className="wireframe-section-contents" data-section-id="15" data-section-name="portfolio-allocation-real">
+            <Allocation allocation={allocation} />
+          </div>
+          <div className="wireframe-section-contents" data-section-id="16" data-section-name="system-status-real">
+            <SystemStatus system={system} issues={issues} onSelectIssue={() => undefined} />
+          </div>
+        </aside>
+      </section>
+    </main>
+  );
+}
+
+function WireframeStaticSidebar() {
+  return (
+    <aside className="sidebar" data-section-id="1" data-section-name="sidebar-principale-verticale">
+      <div className="brand">
+        <span className="brand-bars"><i /><i /><i /></span>
+        <span>Trady</span>
+      </div>
+      <nav className="nav-list">
+        {data.nav.map((item) => {
+          const Icon = item.icon;
+          const active = item.id === "dashboard";
+          return (
+            <button
+              className={`nav-item${active ? " nav-item--active" : ""}`}
+              key={item.id}
+              type="button"
+              aria-current={active ? "page" : undefined}
+              tabIndex={-1}
+            >
+              <Icon size={20} />
+              <span>{item.label}</span>
+              {item.badge ? <b>{item.badge}</b> : null}
+            </button>
+          );
+        })}
+      </nav>
+      <div className="upgrade-card" data-section-id="2" data-section-name="sidebar-large-box">
+        <span className="upgrade-icon">✶</span>
+        <strong>Auction disabled</strong>
+        <p>Advanced modules will appear here when configured on the VPS.</p>
+        <button type="button" aria-disabled="true" tabIndex={-1}>Not configured</button>
+      </div>
+      <div data-section-id="3" data-section-name="sidebar-small-box">
+        <button
+          className="theme-toggle"
+          type="button"
+          role="switch"
+          aria-checked="true"
+          aria-label="Dark theme visual placeholder"
+          tabIndex={-1}
+        >
+          <span>☾</span>
+          <strong>Dark Theme</strong>
+          <i />
+        </button>
+        <p className="version">v1.0.8 <span>•</span> Account ID: DUN049578</p>
+      </div>
+    </aside>
+  );
+}
+
+function WireframeStaticTopbar() {
+  return (
+    <header className="topbar">
+      <label className="search-box" data-section-id="4" data-section-name="search-input-top-left">
+        <Search size={18} />
+        <input placeholder="Search stocks, assets, strategies..." disabled />
+        <span>⌘&nbsp; K</span>
+      </label>
+      <button className="date-btn" type="button" data-section-id="5" data-section-name="date-time-selector" tabIndex={-1}>
+        <Database size={16} />
+        25 mag 2026, 11:39:02
+        <ChevronDown size={15} />
+      </button>
+      <div className="top-actions">
+        <button type="button" className="top-icon" data-section-id="6" data-section-name="header-button-1" tabIndex={-1}>
+          <Bell size={19} />
+        </button>
+        <button type="button" className="top-icon" data-section-id="7" data-section-name="header-button-2" tabIndex={-1}>
+          <MessageSquare size={19} />
+        </button>
+        <button type="button" className="profile-btn" data-section-id="8" data-section-name="account-profile-box" tabIndex={-1}>
+          <span><UserRound size={22} /><i /></span>
+          <strong>IBKR Paper Account</strong>
+          <em>Account ID: DUN049578</em>
+          <ChevronDown size={15} />
+        </button>
+      </div>
+    </header>
+  );
+}
+
+function WireframeKpiGrid({
+  kpis,
+  portfolioSummary,
+  portfolios,
+  selectedPortfolioId,
+}: {
+  kpis: LiveKpis | null;
+  portfolioSummary: ResourceResponse<VirtualPortfolioSummaryPayload> | null;
+  portfolios: ResourceResponse<PortfolioSnapshot[]> | null;
+  selectedPortfolioId: string;
+}) {
+  const [balanceBlurred, setBalanceBlurred] = useState(false);
+  const virtualKpis = portfolioSummary?.status === "ready" ? kpisFromVirtualSummary(portfolioSummary.data, portfolios, selectedPortfolioId) : null;
+  const displayKpis = virtualKpis ?? kpis;
+  const orderSummary = orderSummaryFromPortfolioData(portfolioSummary, portfolios, selectedPortfolioId);
+  const dailyTone = pnlTone(displayKpis?.dailyPnlValue);
+  const BalanceVisibilityIcon = balanceBlurred ? EyeOff : Eye;
+
+  return (
+    <section className="kpi-grid">
+      <article className="kpi-card" data-section-id="9" data-section-name="total-real-balance">
+        <p>
+          Total Balance
+          <button
+            aria-label={balanceBlurred ? "Mostra saldo totale" : "Nascondi saldo totale"}
+            className="kpi-eye-button"
+            type="button"
+            onClick={() => setBalanceBlurred((current) => !current)}
+          >
+            <BalanceVisibilityIcon size={16} />
+          </button>
+        </p>
+        <strong className={balanceBlurred ? "kpi-value kpi-value--blurred" : "kpi-value"}>
+          {displayKpis?.totalBalance ?? "Loading..."}
+        </strong>
+        <WalletCards className="kpi-art kpi-art--blue" size={38} />
+      </article>
+      <article className="kpi-card" data-section-id="10" data-section-name="daily-profit-loss">
+        <p>Daily P&amp;L</p>
+        <strong className={`kpi-value kpi-value--${dailyTone}`}>{displayKpis?.dailyPnl ?? "Loading..."}</strong>
+        <LineChart className="kpi-art kpi-art--green" size={38} />
+      </article>
+      <article className="kpi-card wireframe-empty-data-card" data-section-id="11" data-section-name="empty-kpi-card" />
+      <article className="kpi-card" data-section-id="12" data-section-name="open-orders-total-long-short">
+        <p>Open Orders</p>
+        <strong>{orderSummary.total}</strong>
+        <span>{orderSummary.detail}</span>
+        <Briefcase className="kpi-art kpi-art--orange" size={38} />
+      </article>
+    </section>
+  );
+}
+
+function orderSummaryFromPortfolioData(
+  portfolioSummary: ResourceResponse<VirtualPortfolioSummaryPayload> | null,
+  portfolios: ResourceResponse<PortfolioSnapshot[]> | null,
+  selectedPortfolioId: string,
+): { total: string; detail: string } {
+  const summaryOrders = portfolioSummary?.status === "ready" ? portfolioSummary.data.open_orders : null;
+  const selectedPortfolios = portfolios?.status === "ready"
+    ? portfolios.data.filter((portfolio) => selectedPortfolioId === "all" || portfolio.portfolio_id === selectedPortfolioId)
+    : [];
+  const positions = selectedPortfolios.flatMap((portfolio) => portfolio.positions ?? []);
+  const longCount = positions.filter((position) => numberOrZero(position.quantity) > 0).length;
+  const shortCount = positions.filter((position) => numberOrZero(position.quantity) < 0).length;
+  const total = summaryOrders ?? selectedPortfolios.reduce((count, portfolio) => count + numberOrZero(portfolio.open_orders), 0);
+
+  return {
+    total: String(total),
+    detail: `${longCount} long · ${shortCount} short`,
+  };
+}
+
+function dailyPnlFromPortfolios(
+  summary: VirtualPortfolioSummaryPayload,
+  portfolios: ResourceResponse<PortfolioSnapshot[]> | null,
+  selectedPortfolioId: string,
+): number {
+  const rows = portfolios?.status === "ready"
+    ? portfolios.data.filter((portfolio) => selectedPortfolioId === "all" || portfolio.portfolio_id === selectedPortfolioId)
+    : [];
+  const rowsWithDailyPct = rows.filter((portfolio) => typeof portfolio.pnl_today_pct === "number");
+  if (!rowsWithDailyPct.length) {
+    return 0;
+  }
+  return rowsWithDailyPct.reduce((sum, portfolio) => {
+    const equity = numberOrZero(portfolio.total_equity);
+    const pct = numberOrZero(portfolio.pnl_today_pct);
+    return sum + ((equity * pct) / 100);
+  }, 0);
+}
+
+function pnlTone(value: number | undefined): "positive" | "negative" | "zero" {
+  if (typeof value !== "number" || Math.abs(value) < 0.005) {
+    return "zero";
+  }
+  return value > 0 ? "positive" : "negative";
+}
+
+function kpisFromVirtualSummary(
+  summary: VirtualPortfolioSummaryPayload,
+  portfolios: ResourceResponse<PortfolioSnapshot[]> | null,
+  selectedPortfolioId: string,
+): LiveKpis {
+  const selected = selectedPortfolioId === "all" ? null : portfolios?.data?.find((portfolio) => portfolio.portfolio_id === selectedPortfolioId);
+  const scope = selected?.name || "10 virtual portfolios";
+  const pnlPct = summary.total_equity ? (summary.total_pnl / summary.total_equity) * 100 : 0;
+  const dailyPnl = dailyPnlFromPortfolios(summary, portfolios, selectedPortfolioId);
+  return {
+    totalBalance: formatEuro(summary.total_equity),
+    totalDetail: selected ? `${scope} · virtual ledger` : `${scope} · global virtual total`,
+    totalBalanceValue: summary.total_equity,
+    dailyPnl: formatEuro(dailyPnl),
+    dailyDetail: `${formatSignedPercent(pnlPct)} internal P&L`,
+    dailyPnlValue: dailyPnl,
+    weeklyReturn: formatEuro(summary.realized_pnl),
+    weeklyDetail: `${formatEuro(summary.unrealized_pnl)} unrealized`,
+    openPositions: String(summary.open_positions),
+    openDetail: `${summary.open_positions} positions · ${summary.open_orders} orders`,
+  };
+}
+
+function LiveKpiOverlay({ kpis }: { kpis: LiveKpis }) {
+  return (
+    <section className="live-kpi-overlay" aria-label="Live IBKR account metrics">
+      <LiveKpiPatch className="live-kpi-patch--balance" value={kpis.totalBalance} detail={kpis.totalDetail} />
+      <LiveKpiPatch className="live-kpi-patch--daily" value={kpis.dailyPnl} detail={kpis.dailyDetail} />
+      <LiveKpiPatch className="live-kpi-patch--weekly" value={kpis.weeklyReturn} detail={kpis.weeklyDetail} />
+    </section>
+  );
+}
+
+function LiveKpiPatch({ className, value, detail }: { className: string; value: string; detail: string }) {
+  return (
+    <div className={`live-kpi-patch ${className}`}>
+      <strong>{value}</strong>
+      <span>{detail}</span>
+    </div>
+  );
+}
+
+function kpisFromBrokerSnapshot(snapshot: BrokerSnapshot): LiveKpis {
+  const metrics = snapshot.metrics ?? {};
+  const netLiquidation = numberOrZero(metrics.net_liquidation);
+  const dailyPnl = typeof metrics.daily_pnl === "number" ? metrics.daily_pnl : 0;
+  const totalPnl = numberOrZero(metrics.total_pnl) || numberOrZero(metrics.unrealized_pnl) + numberOrZero(metrics.realized_pnl);
+  const pnlPct = netLiquidation ? (totalPnl / netLiquidation) * 100 : 0;
+  const connected = Boolean(snapshot.status?.connected);
+  const stale = Boolean(snapshot.stale);
+  const statusLabel = connected && !stale ? "● IBKR live" : connected && stale ? "● IBKR stale" : "data unavailable";
+  const openPositions = numberOrZero(metrics.positions_count);
+  const openOrders = numberOrZero(metrics.open_orders_count);
+
+  return {
+    totalBalance: connected || netLiquidation ? formatEuro(netLiquidation) : "Unavailable",
+    totalDetail: statusLabel,
+    totalBalanceValue: netLiquidation,
+    dailyPnl: connected || dailyPnl ? formatEuro(dailyPnl) : "Unavailable",
+    dailyDetail: connected || dailyPnl ? formatSignedPercent(pnlPct) : "data unavailable",
+    dailyPnlValue: dailyPnl,
+    weeklyReturn: connected || totalPnl ? formatEuro(totalPnl) : "Unavailable",
+    weeklyDetail: connected || totalPnl ? `${formatSignedPercent(pnlPct)} P&L` : "history unavailable",
+    openPositions: connected ? String(openPositions) : "Unavailable",
+    openDetail: connected ? `${openPositions} positions · ${openOrders} orders` : "broker unavailable",
+  };
+}
+
+function emptyVirtualSummary(): VirtualPortfolioSummaryPayload {
+  return {
+    selected_portfolio_id: "all",
+    total_equity: 0,
+    cash_available: 0,
+    cash_reserved: 0,
+    positions_value: 0,
+    realized_pnl: 0,
+    unrealized_pnl: 0,
+    total_pnl: 0,
+    exposure_pct: 0,
+    open_positions: 0,
+    open_orders: 0,
+    currency: "EUR",
+    generated_at: "",
+  };
+}
+
+function emptyAccount(): AccountProfile {
+  return {
+    userId: null,
+    accountId: null,
+    provider: null,
+    createdAt: null,
+    remoteProfileId: null,
+    displayName: null,
+  };
+}
+
+function settledValue<T>(result: PromiseSettledResult<T>): T | null {
+  return result.status === "fulfilled" ? result.value : null;
+}
+
+function resourceFromSettled<T>(result: PromiseSettledResult<ResourceResponse<T>>, fallbackData: T, message: string): ResourceResponse<T> {
+  return result.status === "fulfilled" ? result.value : errorResource<T>(fallbackData, message);
+}
+
+function accountFromSnapshot(snapshot: BrokerSnapshot | null): ResourceResponse<AccountProfile> {
+  const accountId = snapshot?.managed_accounts?.[0] ?? null;
+  const connected = Boolean(snapshot?.status?.connected);
+  return {
+    status: connected && accountId ? "ready" : "unavailable",
+    data: {
+      userId: null,
+      accountId,
+      provider: "ibkr",
+      createdAt: null,
+      remoteProfileId: accountId,
+      displayName: accountId ? "IBKR Paper Account" : "Trady Account",
+    },
+    message: connected ? "" : snapshot?.status?.message || "Broker account endpoint unavailable",
+    generated_at: snapshot?.generated_at,
+  };
+}
+
+function fallbackSystemStatus(snapshot: BrokerSnapshot | null): SystemSnapshot {
+  return {
+    generated_at: new Date().toISOString(),
+    services: [
+      { name: "dashboard-frontend", status: "active" },
+      { name: "trady-backend-api", status: "unavailable" },
+    ],
+    ibkr: {
+      connected: Boolean(snapshot?.status?.connected),
+      message: snapshot?.status?.message || "System endpoint unavailable; dashboard is using local fallback state.",
+      last_snapshot_at: snapshot?.generated_at ?? null,
+      last_snapshot_stale: Boolean(snapshot?.stale),
+    },
+  };
+}
+
+function summaryFromPortfolios(rows: PortfolioSnapshot[], selectedPortfolioId: string): VirtualPortfolioSummaryPayload {
+  const selectedRows = selectedPortfolioId === "all" ? rows : rows.filter((portfolio) => portfolio.portfolio_id === selectedPortfolioId);
+  const sourceRows = selectedRows.length ? selectedRows : [];
+  const totalEquity = sourceRows.reduce((sum, portfolio) => sum + numberOrZero(portfolio.total_equity), 0);
+  const positionsValue = sourceRows.reduce((sum, portfolio) => sum + numberOrZero(portfolio.positions_value), 0);
+  const realized = sourceRows.reduce((sum, portfolio) => sum + numberOrZero(portfolio.realized_pnl), 0);
+  const unrealized = sourceRows.reduce((sum, portfolio) => sum + numberOrZero(portfolio.unrealized_pnl), 0);
+  return {
+    selected_portfolio_id: selectedPortfolioId,
+    total_equity: totalEquity,
+    cash_available: sourceRows.reduce((sum, portfolio) => sum + numberOrZero(portfolio.cash_available), 0),
+    cash_reserved: sourceRows.reduce((sum, portfolio) => sum + numberOrZero(portfolio.cash_reserved), 0),
+    positions_value: positionsValue,
+    realized_pnl: realized,
+    unrealized_pnl: unrealized,
+    total_pnl: realized + unrealized,
+    exposure_pct: totalEquity ? positionsValue / totalEquity : 0,
+    open_positions: sourceRows.reduce((sum, portfolio) => sum + numberOrZero(portfolio.open_positions), 0),
+    open_orders: sourceRows.reduce((sum, portfolio) => sum + numberOrZero(portfolio.open_orders), 0),
+    currency: sourceRows[0]?.currency || "EUR",
+    generated_at: new Date().toISOString(),
+  };
+}
+
+function ordersFromPortfolios(rows: PortfolioSnapshot[]): OpenOrder[] {
+  return rows
+    .flatMap((portfolio) => portfolio.orders ?? [])
+    .filter((order) => ["pending", "submitted", "partially_filled"].includes(String(order.status || "").toLowerCase()));
+}
+
+function tradesFromPortfolios(rows: PortfolioSnapshot[]): TradeRecord[] {
+  return rows.flatMap((portfolio) => (portfolio.trades ?? []).map((trade) => {
+    const notional = Math.abs(numberOrZero(trade.fill_price) * numberOrZero(trade.quantity));
+    const pnl = numberOrZero(trade.realized_pnl);
+    return {
+      id: trade.id,
+      symbol: trade.symbol,
+      side: trade.side,
+      entry: trade.fill_price,
+      exit: null,
+      pnl,
+      pnl_pct: notional ? (pnl / notional) * 100 : null,
+      status: "Filled",
+      date: trade.executed_at,
+      portfolio: portfolio.name,
+      quantity: trade.quantity,
+      fees: trade.commission,
+    };
+  }));
+}
+
+function allocationFromPortfolios(rows: PortfolioSnapshot[]): ResourceResponse<AllocationResponse> {
+  const totals = new Map<string, number>();
+  rows.flatMap((portfolio) => portfolio.positions ?? []).forEach((position) => {
+    if (position.status !== "open" || !position.symbol) {
+      return;
+    }
+    totals.set(position.symbol, (totals.get(position.symbol) ?? 0) + Math.abs(numberOrZero(position.market_value)));
+  });
+  const total = Array.from(totals.values()).reduce((sum, value) => sum + value, 0);
+  const items = Array.from(totals.entries())
+    .map(([symbol, market_value]) => ({ symbol, market_value, weight: total ? market_value / total : 0 }))
+    .sort((left, right) => right.market_value - left.market_value);
+  return {
+    status: items.length ? "ready" : "empty",
+    data: { total, items },
+    message: items.length ? "Derived from Virtual Portfolio Engine positions." : "No virtual or broker allocation available.",
+    generated_at: new Date().toISOString(),
+  };
+}
+
+function numberOrZero(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+function formatEuro(value: number): string {
+  const formatted = new Intl.NumberFormat("it-IT", {
+    maximumFractionDigits: 0,
+    minimumFractionDigits: 0,
+  }).format(Math.abs(value));
+
+  return `${value < 0 ? "-" : ""}${formatted} €`;
+}
+
+function formatSignedPercent(value: number): string {
+  const formatted = new Intl.NumberFormat("en-US", {
+    maximumFractionDigits: 2,
+    minimumFractionDigits: 2,
+  }).format(Math.abs(value));
+
+  return `${value < 0 ? "↓" : "↑"} ${formatted}%`;
+}
+
+function formatNullableEuro(value: number | null | undefined): string {
+  return typeof value === "number" && Number.isFinite(value) ? formatEuro(value) : "Unavailable";
+}
+
+function formatNullablePercent(value: number | null | undefined): string {
+  return typeof value === "number" && Number.isFinite(value) ? `${value >= 0 ? "+" : ""}${value.toFixed(2)}%` : "Unavailable";
+}
+
+const allocationColors = ["#f59e0b", "#3b82f6", "#21c7b7", "#8b5cf6", "#10b981", "#64748b"];
+
+function RailState({ message }: { message: string }) {
+  return <p className="rail-state">{message}</p>;
+}
+
+function MainContent({
+  activeSection,
+  performance,
+  trades,
+  snapshot,
+  allocation,
+  orders,
+  portfolios,
+  portfolioSummary,
+  selectedPortfolioId,
+  onPortfolioSelect,
+  onSelectTrade,
+}: {
+  activeSection: SectionId;
+  performance: ResourceResponse<PortfolioPerformancePayload> | null;
+  trades: ResourceResponse<TradeRecord[]> | null;
+  snapshot: BrokerSnapshot | null;
+  allocation: ResourceResponse<AllocationResponse> | null;
+  orders: ResourceResponse<OpenOrder[]> | null;
+  portfolios: ResourceResponse<PortfolioSnapshot[]> | null;
+  portfolioSummary: ResourceResponse<VirtualPortfolioSummaryPayload> | null;
+  selectedPortfolioId: string;
+  onPortfolioSelect: (portfolioId: string) => void;
+  onSelectTrade: (trade: TradeRecord) => void;
+}) {
+  switch (activeSection) {
+    case "markets":
+      return <MarketsPanel orders={orders} allocation={allocation} portfolios={portfolios} />;
+    case "portfolio":
+      return <PortfolioPanel portfolios={portfolios} allocation={allocation} snapshot={snapshot} selectedPortfolioId={selectedPortfolioId} onPortfolioSelect={onPortfolioSelect} />;
+    case "orders":
+      return <OrdersPanel orders={orders} />;
+    case "signals":
+      return (
+        <PlaceholderPanel
+          title="Signals"
+          subtitle="Trading signals and model outputs will appear here once configured."
+          cards={["Signal stream placeholder", "Model confidence placeholder", "Strategy votes placeholder"]}
+        />
+      );
+    case "risk":
+      return (
+        <PlaceholderPanel
+          title="Risk"
+          subtitle="Risk overview, exposure limits, drawdown controls and alerts will appear here when connected."
+          cards={["Exposure placeholder", "Max drawdown placeholder", "Alerts placeholder"]}
+        />
+      );
+    case "settings":
+      return (
+        <PlaceholderPanel
+          title="Settings"
+          subtitle="Broker, theme, data feed and system preferences are prepared for future configuration."
+          cards={["Broker settings placeholder", "Theme settings placeholder", "Data feed settings placeholder", "System preferences placeholder"]}
+        />
+      );
+    case "dashboard":
+    default:
+      return (
+        <>
+          <PortfolioPerformanceCard performance={performance} />
+          <RecentTrades trades={trades} onSelectTrade={onSelectTrade} />
+          <PortfolioCard snapshot={snapshot} allocation={allocation} trades={trades} performance={performance} portfolioSummary={portfolioSummary} />
+        </>
+      );
+  }
+}
+
+function MarketsPanel({
+  orders,
+  allocation,
+  portfolios,
+}: {
+  orders: ResourceResponse<OpenOrder[]> | null;
+  allocation: ResourceResponse<AllocationResponse> | null;
+  portfolios: ResourceResponse<PortfolioSnapshot[]> | null;
+}) {
+  const orderSymbols = (orders?.data ?? []).map((order) => normalizeSymbol(orderSymbol(order))).filter(Boolean) as string[];
+  const virtualPositionSymbols = portfolios?.status === "ready"
+    ? portfolios.data.flatMap((portfolio) => portfolio.positions ?? []).map((position) => normalizeSymbol(position.symbol)).filter(Boolean) as string[]
+    : [];
+  const positionSymbols = allocation?.status === "ready" ? allocation.data.items.map((item) => normalizeSymbol(item.symbol)).filter(Boolean) as string[] : [];
+  const symbols = Array.from(new Set([...positionSymbols, ...virtualPositionSymbols, ...orderSymbols])).sort();
+
+  return (
+    <section className="section-panel markets-panel" aria-label="Markets panel">
+      <SectionHeader title="Markets" subtitle="News and market context for active positions and open orders" />
+      {symbols.length ? (
+        <div className="market-card-grid">
+          {symbols.map((symbol) => {
+            const allocationItem = allocation?.status === "ready" ? allocation.data.items.find((item) => normalizeSymbol(item.symbol) === symbol) : undefined;
+            const virtualPositionCount = portfolios?.status === "ready" ? portfolios.data.flatMap((portfolio) => portfolio.positions ?? []).filter((position) => normalizeSymbol(position.symbol) === symbol).length : 0;
+            const orderCount = (orders?.data ?? []).filter((order) => normalizeSymbol(orderSymbol(order)) === symbol).length;
+            const linkLabel = allocationItem || virtualPositionCount ? orderCount ? "Position + orders" : "Position linked" : "Order linked";
+            return (
+              <article className="market-symbol-card" key={symbol}>
+                <header>
+                  <span>{symbol}</span>
+                  <b>{linkLabel}</b>
+                </header>
+                <dl>
+                  <div><dt>Price</dt><dd>Market data not connected</dd></div>
+                  <div><dt>Change</dt><dd>Unavailable</dd></div>
+                  <div><dt>Open orders</dt><dd>{orderCount || "None"}</dd></div>
+                  <div><dt>Virtual portfolios</dt><dd>{virtualPositionCount || "No virtual position"}</dd></div>
+                  <div><dt>Allocation</dt><dd>{allocationItem ? `${(allocationItem.weight * 100).toFixed(1)}%` : "No position data"}</dd></div>
+                  <div><dt>Sentiment</dt><dd>News provider not configured</dd></div>
+                  <div><dt>Context</dt><dd>Awaiting market feed</dd></div>
+                </dl>
+                <p>News feed and sentiment will appear here when a market-data provider is configured.</p>
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <EmptyState message="No active symbols found. Market insights will appear here when positions or open orders are available." />
+      )}
+    </section>
+  );
+}
+
+function PortfolioPanel({
+  portfolios,
+  allocation,
+  snapshot,
+  selectedPortfolioId,
+  onPortfolioSelect,
+}: {
+  portfolios: ResourceResponse<PortfolioSnapshot[]> | null;
+  allocation: ResourceResponse<AllocationResponse> | null;
+  snapshot: BrokerSnapshot | null;
+  selectedPortfolioId: string;
+  onPortfolioSelect: (portfolioId: string) => void;
+}) {
+  const dataConnected = portfolios?.status === "ready" && portfolios.data.length > 0;
+  const rows = dataConnected ? portfolios.data.slice(0, 10).map(toPortfolioPanelRow) : placeholderPortfolioRows;
+  const [detailPortfolioId, setDetailPortfolioId] = useState<string | null>(null);
+  const selectedPortfolio = detailPortfolioId ? rows.find((portfolio) => portfolio.portfolioId === detailPortfolioId) : null;
+  const activePortfolio = selectedPortfolioId === "all" ? null : rows.find((portfolio) => portfolio.portfolioId === selectedPortfolioId);
+  const totalEquity = numberOrZero(snapshot?.metrics?.net_liquidation);
+
+  return (
+    <section className="section-panel portfolio-panel-main" aria-label="Portfolio panel">
+      <SectionHeader title="Portfolio" subtitle="Overview of the 10 configured Trady portfolios" />
+      <div className="portfolio-summary-strip">
+        <article><span>Portfolio slots</span><b>{rows.length}</b><em>Configured workspace</em></article>
+        <article><span>Selected view</span><b>{activePortfolio?.name || "All portfolios"}</b><em>Dashboard KPI scope</em></article>
+        <article><span>Broker equity</span><b>{totalEquity ? formatEuro(totalEquity) : "Not connected"}</b><em>Paper account snapshot</em></article>
+      </div>
+      <div className="portfolio-selector-row" aria-label="Virtual portfolio selector">
+        <button type="button" className={selectedPortfolioId === "all" ? "is-selected" : ""} onClick={() => onPortfolioSelect("all")}>All</button>
+        {rows.map((portfolio) => (
+          <button
+            key={portfolio.portfolioId}
+            type="button"
+            className={selectedPortfolioId === portfolio.portfolioId ? "is-selected" : ""}
+            onClick={() => onPortfolioSelect(portfolio.portfolioId)}
+            title={portfolio.name}
+          >
+            {portfolio.id}
+          </button>
+        ))}
+      </div>
+      <p className={`portfolio-source-note${dataConnected ? " portfolio-source-note--ready" : ""}`}>
+        <span />
+        {dataConnected ? "Virtual Portfolio Engine connected. Values are internal paper ledger data, not separate broker accounts." : portfolios?.message || "Portfolio API is not connected. Showing non-financial placeholders for the 10 portfolio slots."}
+      </p>
+      <div className="portfolio-list-grid">
+        {rows.map((portfolio) => (
+          <article className={`portfolio-list-card${portfolio.connected ? "" : " portfolio-list-card--placeholder"}`} key={portfolio.id}>
+            <header>
+              <div>
+                <span>Virtual slot {portfolio.id}</span>
+                <strong>{portfolio.name}</strong>
+              </div>
+              <b className={portfolio.statusLabel === "active" ? "up" : "down"}>{portfolio.statusLabel}</b>
+            </header>
+            <p className="portfolio-card-description">{portfolio.description}</p>
+            <dl>
+              <div><dt>Strategy</dt><dd>{formatStrategyType(portfolio.strategyType)}</dd></div>
+              <div><dt>ML status</dt><dd>{portfolio.mlStatusLabel}</dd></div>
+              <div><dt>Latest signal</dt><dd>{portfolio.latestSignalLabel}</dd></div>
+              <div><dt>Confidence</dt><dd>{portfolio.confidenceLabel}</dd></div>
+              <div><dt>Risk</dt><dd>{portfolio.riskStatusLabel}</dd></div>
+              <div><dt>Cash</dt><dd>{portfolio.cashLabel}</dd></div>
+              <div><dt>Equity</dt><dd>{portfolio.totalValueLabel}</dd></div>
+              <div><dt>Open orders</dt><dd>{portfolio.openOrdersLabel}</dd></div>
+              <div><dt>Exposure</dt><dd>{portfolio.exposureLabel}</dd></div>
+            </dl>
+            <button className="portfolio-detail-button" type="button" onClick={() => setDetailPortfolioId(portfolio.portfolioId)}>
+              Detail view <ChevronRight size={14} />
+            </button>
+          </article>
+        ))}
+      </div>
+      {selectedPortfolio ? <PortfolioDetailOverlay portfolio={selectedPortfolio} onClose={() => setDetailPortfolioId(null)} /> : null}
+    </section>
+  );
+}
+
+function toPortfolioPanelRow(portfolio: PortfolioSnapshot): PortfolioPanelRow {
+  const confidence = portfolio.latest_confidence ?? portfolio.ml_status?.latest_confidence ?? null;
+  const totalEquity = typeof portfolio.total_equity === "number" ? portfolio.total_equity : null;
+  const exposurePct = typeof portfolio.exposure_pct === "number" ? portfolio.exposure_pct * 100 : null;
+  return {
+    id: portfolio.id,
+    portfolioId: portfolio.portfolio_id || String(portfolio.id),
+    name: portfolio.name,
+    description: portfolio.description || "Portfolio strategy description is not configured.",
+    strategyType: portfolio.strategy_type || portfolio.strategy_module || "not_configured",
+    model: portfolio.model,
+    timeframe: portfolio.timeframe,
+    capitalWeightLabel: `${(portfolio.capital_weight * 100).toFixed(1)}%`,
+    totalValueLabel: formatNullableEuro(totalEquity),
+    pnlLabel: typeof portfolio.realized_pnl === "number" || typeof portfolio.unrealized_pnl === "number" ? formatEuro(numberOrZero(portfolio.realized_pnl) + numberOrZero(portfolio.unrealized_pnl)) : "P&L data not connected",
+    exposureLabel: exposurePct !== null ? `${exposurePct.toFixed(1)}%` : typeof portfolio.max_position_size_eur === "number" ? formatEuro(portfolio.max_position_size_eur) : "Not configured",
+    topAssetsLabel: portfolio.universe?.length ? portfolio.universe.slice(0, 3).join(", ") : "Universe not configured",
+    statusLabel: portfolio.status,
+    mlStatusLabel: portfolio.ml_status?.status || (portfolio.ml_enabled ? "not_trained" : "disabled"),
+    latestSignalLabel: portfolio.last_signal || portfolio.ml_status?.latest_signal || "HOLD",
+    confidenceLabel: typeof confidence === "number" ? `${(confidence * 100).toFixed(0)}%` : "Unavailable",
+    riskStatusLabel: portfolio.risk_status || "not_configured",
+    backtestLabel: portfolio.backtest?.status || "not_configured",
+    sourceLabel: portfolio.source || "Virtual Portfolio Engine",
+    cashLabel: formatNullableEuro(portfolio.cash_available),
+    reservedCashLabel: formatNullableEuro(portfolio.cash_reserved),
+    realizedPnlLabel: formatNullableEuro(portfolio.realized_pnl),
+    unrealizedPnlLabel: formatNullableEuro(portfolio.unrealized_pnl),
+    openOrdersLabel: String(portfolio.open_orders ?? 0),
+    updatedAtLabel: formatDateTime(portfolio.updated_at),
+    positions: portfolio.positions ?? [],
+    orders: portfolio.orders ?? [],
+    trades: portfolio.trades ?? [],
+    alerts: portfolio.alerts ?? [],
+    connected: true,
+  };
+}
+
+function PortfolioDetailOverlay({ portfolio, onClose }: { portfolio: PortfolioPanelRow; onClose: () => void }) {
+  return (
+    <div className="portfolio-detail-overlay" role="dialog" aria-label={`${portfolio.name} detail`}>
+      <header>
+        <div>
+          <span>Portfolio detail</span>
+          <h3>{portfolio.name}</h3>
+        </div>
+        <button type="button" onClick={onClose}>×</button>
+      </header>
+      <div className="portfolio-detail-grid">
+        <article><span>Strategy</span><b>{formatStrategyType(portfolio.strategyType)}</b><p>{portfolio.description}</p></article>
+        <article><span>ML</span><b>{portfolio.mlStatusLabel}</b><p>{portfolio.model}</p></article>
+        <article><span>Signal</span><b>{portfolio.latestSignalLabel}</b><p>Confidence: {portfolio.confidenceLabel}</p></article>
+        <article><span>Risk</span><b>{portfolio.riskStatusLabel}</b><p>Exposure: {portfolio.exposureLabel}</p></article>
+        <article><span>Cash</span><b>{portfolio.cashLabel}</b><p>Reserved: {portfolio.reservedCashLabel}</p></article>
+        <article><span>P&L</span><b>{portfolio.pnlLabel}</b><p>Realized {portfolio.realizedPnlLabel} · Unrealized {portfolio.unrealizedPnlLabel}</p></article>
+      </div>
+      <div className="portfolio-ledger-grid">
+        <LedgerList title="Positions" empty="No virtual positions open" rows={portfolio.positions.map((position) => `${position.symbol} · ${position.quantity} @ ${formatEuro(position.average_price)} · ${formatEuro(position.market_value)}`)} />
+        <LedgerList title="Orders" empty="No virtual orders recorded" rows={portfolio.orders.slice(0, 6).map((order) => `${orderSymbol(order) || "Unknown"} · ${orderSide(order)} · ${orderQty(order)} · ${order.status || "unknown"}`)} />
+        <LedgerList title="Trades" empty="No virtual fills recorded" rows={portfolio.trades.slice(0, 6).map((trade) => `${trade.symbol} · ${trade.side} · ${trade.quantity} @ ${formatEuro(trade.fill_price)}`)} />
+      </div>
+      {portfolio.alerts.length ? <p className="portfolio-alert-line">{portfolio.alerts[0]}</p> : null}
+    </div>
+  );
+}
+
+function LedgerList({ title, empty, rows }: { title: string; empty: string; rows: string[] }) {
+  return (
+    <section className="ledger-list">
+      <strong>{title}</strong>
+      {rows.length ? rows.map((row) => <span key={row}>{row}</span>) : <em>{empty}</em>}
+    </section>
+  );
+}
+
+function formatStrategyType(value: string): string {
+  return value.split("_").map((part) => part.slice(0, 1).toUpperCase() + part.slice(1)).join(" ");
+}
+
+type OrderSortKey = "symbol" | "side" | "quantity" | "price" | "status" | "created" | "pnl" | "broker";
+
+function OrdersPanel({ orders }: { orders: ResourceResponse<OpenOrder[]> | null }) {
+  const [sortKey, setSortKey] = useState<OrderSortKey>("created");
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
+  const openOrders = (orders?.data ?? []).filter((order) => !["FILLED", "REJECTED", "CANCELLED", "CANCELED"].includes(String(order.status ?? "").toUpperCase()));
+  const sortedOrders = [...openOrders].sort((a, b) => compareOrders(a, b, sortKey, sortDirection));
+
+  const onSort = (key: OrderSortKey) => {
+    if (key === sortKey) {
+      setSortDirection((current) => current === "asc" ? "desc" : "asc");
+      return;
+    }
+    setSortKey(key);
+    setSortDirection("asc");
+  };
+
+  return (
+    <section className="section-panel orders-panel-main" aria-label="Orders panel">
+      <SectionHeader title="Orders" subtitle="Open orders prepared for broker data connection" />
+      {orders?.status === "ready" && sortedOrders.length ? (
+        <div className="orders-table-wrap">
+          <table className="orders-table">
+            <thead>
+              <tr>
+                <SortableHead label="Ticker" sortKey="symbol" activeKey={sortKey} direction={sortDirection} onSort={onSort} />
+                <SortableHead label="Side" sortKey="side" activeKey={sortKey} direction={sortDirection} onSort={onSort} />
+                <SortableHead label="Qty" sortKey="quantity" activeKey={sortKey} direction={sortDirection} onSort={onSort} />
+                <SortableHead label="Price" sortKey="price" activeKey={sortKey} direction={sortDirection} onSort={onSort} />
+                <SortableHead label="Status" sortKey="status" activeKey={sortKey} direction={sortDirection} onSort={onSort} />
+                <SortableHead label="Date / Time" sortKey="created" activeKey={sortKey} direction={sortDirection} onSort={onSort} />
+                <SortableHead label="Est. P&L" sortKey="pnl" activeKey={sortKey} direction={sortDirection} onSort={onSort} />
+                <SortableHead label="Broker / Account" sortKey="broker" activeKey={sortKey} direction={sortDirection} onSort={onSort} />
+              </tr>
+            </thead>
+            <tbody>
+              {sortedOrders.map((order) => (
+                <tr key={order.id ?? `${order.intent?.symbol}-${order.created_at}`}>
+                  <td>{orderSymbol(order) || "Unknown"}</td>
+                  <td><span className={orderSide(order).toUpperCase().includes("BUY") ? "pill long" : "pill short"}>{orderSide(order)}</span></td>
+                  <td>{formatNullableNumber(orderQty(order))}</td>
+                  <td>{typeof orderPrice(order) === "number" ? formatEuro(orderPrice(order) as number) : "Unavailable"}</td>
+                  <td>{order.status ?? "Unknown"}</td>
+                  <td>{formatDateTime(order.created_at)}</td>
+                  <td>{order.cash_reserved ? formatEuro(order.cash_reserved) : "Not connected"}</td>
+                  <td>{order.intent?.virtual_portfolio_id || order.portfolio_id || "Paper / pending"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <EmptyState message={orders?.message || "No open orders available."} />
+      )}
+    </section>
+  );
+}
+
+function PlaceholderPanel({ title, subtitle, cards }: { title: string; subtitle: string; cards: string[] }) {
+  return (
+    <section className="section-panel placeholder-panel" aria-label={`${title} panel`}>
+      <SectionHeader title={title} subtitle={subtitle} />
+      <div className="placeholder-grid">
+        {cards.map((card) => (
+          <article key={card}>
+            <Sparkles size={18} />
+            <strong>{card}</strong>
+            <span>Ready for backend, broker or model integration.</span>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function SectionHeader({ title, subtitle }: { title: string; subtitle: string }) {
+  return (
+    <header className="section-header">
+      <div>
+        <span>Trady module</span>
+        <h2>{title}</h2>
+        <p>{subtitle}</p>
+      </div>
+    </header>
+  );
+}
+
+function EmptyState({ message }: { message: string }) {
+  return (
+    <div className="section-empty">
+      <AlertTriangle size={22} />
+      <strong>{message}</strong>
+      <span>Placeholder is intentionally non-operational until real data is configured.</span>
+    </div>
+  );
+}
+
+function SortableHead({
+  label,
+  sortKey,
+  activeKey,
+  direction,
+  onSort,
+}: {
+  label: string;
+  sortKey: OrderSortKey;
+  activeKey: OrderSortKey;
+  direction: "asc" | "desc";
+  onSort: (key: OrderSortKey) => void;
+}) {
+  return (
+    <th>
+      <button type="button" onClick={() => onSort(sortKey)}>
+        {label}
+        <span>{activeKey === sortKey ? (direction === "asc" ? "↑" : "↓") : "↕"}</span>
+      </button>
+    </th>
+  );
+}
+
+function normalizeSymbol(value: unknown): string {
+  return typeof value === "string" ? value.trim().toUpperCase() : "";
+}
+
+function orderSymbol(order: OpenOrder): string {
+  return normalizeSymbol(order.symbol ?? order.intent?.symbol);
+}
+
+function orderSide(order: OpenOrder): string {
+  return String(order.side ?? order.intent?.side ?? "N/A");
+}
+
+function orderQty(order: OpenOrder): number | undefined {
+  return typeof order.quantity === "number" ? order.quantity : order.intent?.quantity;
+}
+
+function orderPrice(order: OpenOrder): number | undefined {
+  return typeof order.requested_price === "number" ? order.requested_price : order.intent?.estimated_price;
+}
+
+function formatNullableNumber(value: unknown): string {
+  return typeof value === "number" && Number.isFinite(value) ? value.toLocaleString("en-US", { maximumFractionDigits: 4 }) : "Unavailable";
+}
+
+function formatDateTime(value: unknown): string {
+  if (typeof value !== "string" || !value) {
+    return "Unavailable";
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+  return new Intl.DateTimeFormat("it-IT", {
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(date);
+}
+
+function compareOrders(a: OpenOrder, b: OpenOrder, key: OrderSortKey, direction: "asc" | "desc"): number {
+  const multiplier = direction === "asc" ? 1 : -1;
+  const valueA = orderSortValue(a, key);
+  const valueB = orderSortValue(b, key);
+  if (typeof valueA === "number" && typeof valueB === "number") {
+    return (valueA - valueB) * multiplier;
+  }
+  return String(valueA).localeCompare(String(valueB)) * multiplier;
+}
+
+function orderSortValue(order: OpenOrder, key: OrderSortKey): string | number {
+  switch (key) {
+    case "symbol":
+      return orderSymbol(order);
+    case "side":
+      return orderSide(order);
+    case "quantity":
+      return orderQty(order) ?? 0;
+    case "price":
+      return orderPrice(order) ?? 0;
+    case "status":
+      return order.status ?? "";
+    case "created":
+      return order.created_at ? new Date(order.created_at).getTime() || 0 : 0;
+    case "pnl":
+      return 0;
+    case "broker":
+      return "Paper";
+    default:
+      return "";
+  }
+}
+
+function systemItemsFromSnapshot(system: SystemSnapshot | null): SystemItem[] {
+  const brokerConnected = Boolean(system?.ibkr?.connected);
+  const dashboardService = system?.services?.find((service) => service.name === "trading-dashboard.service");
+  const ibkrService = system?.services?.find((service) => service.name === "ibkr-gateway-paper.service");
+  const cpu = typeof system?.vps?.cpu_percent === "number" ? `${system.vps.cpu_percent}% CPU` : "CPU unavailable";
+  const disk = typeof system?.disk?.used_percent === "number" ? `${system.disk.used_percent}% disk` : "disk unavailable";
+
+  return [
+    {
+      label: "VPS",
+      value: system ? "Online" : "Unavailable",
+      detail: system ? `${cpu} · ${disk}` : "System endpoint unavailable",
+      icon: Database,
+      tone: system ? "ok" : "unavailable",
+    },
+    {
+      label: "Broker",
+      value: brokerConnected ? "Connected" : "Disconnected",
+      detail: system?.ibkr?.message || "IBKR status unavailable",
+      icon: LineChart,
+      tone: brokerConnected ? "ok" : "warning",
+    },
+    {
+      label: "Strategy Engine",
+      value: dashboardService?.status === "active" ? "Active" : "Not configured",
+      detail: dashboardService?.status || "service unavailable",
+      icon: Zap,
+      tone: dashboardService?.status === "active" ? "ok" : "warning",
+    },
+    {
+      label: "Data Feed",
+      value: ibkrService?.status === "active" && brokerConnected ? "Live" : "Unavailable",
+      detail: ibkrService?.status || "service unavailable",
+      icon: Database,
+      tone: ibkrService?.status === "active" && brokerConnected ? "ok" : "warning",
+    },
+  ];
+}
+
+function Sidebar({
+  activeSection,
+  onSectionChange,
+  theme,
+  onThemeChange,
+  account,
+  issues,
+}: {
+  activeSection: SectionId;
+  onSectionChange: (section: SectionId) => void;
+  theme: "dark" | "light";
+  onThemeChange: () => void;
+  account: ResourceResponse<AccountProfile> | null;
+  issues: ResourceResponse<SystemIssue[]> | null;
+}) {
+  const issueCount = issues?.data?.filter((issue) => issue.level !== "ok").length ?? 0;
+  return (
+    <aside className="sidebar">
+      <div className="brand">
+        <span className="brand-bars"><i /><i /><i /></span>
+        <span>Trady</span>
+      </div>
+      <nav className="nav-list">
+        {data.nav.map((item) => {
+          const Icon = item.icon;
+          const active = item.id === activeSection;
+          return (
+            <button
+              className={`nav-item${active ? " nav-item--active" : ""}`}
+              key={item.id}
+              type="button"
+              aria-current={active ? "page" : undefined}
+              onClick={() => onSectionChange(item.id)}
+            >
+              <Icon size={20} />
+              <span>{item.label}</span>
+              {item.badge ? <b>{item.badge}</b> : null}
+            </button>
+          );
+        })}
+      </nav>
+      <div className="upgrade-card">
+        <span className="upgrade-icon">✶</span>
+        <strong>Auction disabled</strong>
+        <p>Advanced modules will appear here when configured on the VPS.</p>
+        <button type="button" aria-disabled="true">Not configured</button>
+      </div>
+      <button
+        className={`theme-toggle${theme === "light" ? " theme-toggle--light" : ""}`}
+        type="button"
+        role="switch"
+        aria-checked={theme === "dark"}
+        aria-label="Toggle dark theme"
+        title={theme === "dark" ? "Dark theme enabled" : "Dark theme disabled"}
+        onClick={onThemeChange}
+      >
+        <span>☾</span>
+        <strong>Dark Theme</strong>
+        <i />
+      </button>
+      <p className="version">v1.0.8 <span className={issueCount ? "version-dot--warn" : ""}>•</span> {account?.data.accountId ? `Account ID: ${account.data.accountId}` : "Broker account unavailable"}</p>
+    </aside>
+  );
+}
+
+function Topbar({
+  now,
+  account,
+  notifications,
+}: {
+  now: Date | null;
+  account: ResourceResponse<AccountProfile> | null;
+  notifications: ResourceResponse<NotificationSummary> | null;
+}) {
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<ResourceResponse<MarketSearchResult[]> | null>(null);
+  const notificationCount = Math.min(99, notifications?.data.capped ?? notifications?.data.unread ?? 0);
+  const timeLabel = now
+    ? new Intl.DateTimeFormat("it-IT", {
+        dateStyle: "medium",
+        timeStyle: "medium",
+      }).format(now)
+    : "Database";
+  const profileName = account?.data.displayName ?? "Trady Account";
+  const accountId = account?.data.accountId ? `Account ID: ${account.data.accountId}` : "Broker account unavailable";
+
+  useEffect(() => {
+    if (query.trim().length < 2) {
+      setResults(null);
+      return;
+    }
+    const controller = new AbortController();
+    setResults({ status: "loading" as never, data: [], message: "Searching..." });
+    const timeout = window.setTimeout(async () => {
+      try {
+        const response = await fetchJson<ResourceResponse<MarketSearchResult[]>>(`/dashboard/market-search?q=${encodeURIComponent(query)}`, controller.signal);
+        setResults(response);
+      } catch (error) {
+        if ((error as Error).name !== "AbortError") {
+          setResults(errorResource<MarketSearchResult[]>([], "Search unavailable"));
+        }
+      }
+    }, 250);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timeout);
+    };
+  }, [query]);
+
+  return (
+    <header className="topbar">
+      <label className="search-box">
+        <Search size={18} />
+        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search stocks, assets, strategies..." />
+        <span>⌘&nbsp; K</span>
+        {results ? <SearchPanel results={results} /> : null}
+      </label>
+      <button className="date-btn" type="button">
+        <Database size={16} />
+        {timeLabel}
+        <ChevronDown size={15} />
+      </button>
+      <div className="top-actions">
+        <button type="button" className="top-icon">
+          <Bell size={19} />
+          {notificationCount > 0 ? <b>{notificationCount}</b> : null}
+        </button>
+        <button type="button" className="top-icon">
+          <MessageSquare size={19} />
+        </button>
+        <button type="button" className="profile-btn">
+          <span><UserRound size={22} /><i /></span>
+          <strong>{profileName}</strong>
+          <em>{accountId}</em>
+          <ChevronDown size={15} />
+        </button>
+      </div>
+    </header>
+  );
+}
+
+function TradeDrawer({ trade, onClose }: { trade: TradeRecord; onClose: () => void }) {
+  const rows = [
+    ["Symbol", trade.symbol],
+    ["Side", trade.side],
+    ["Entry", typeof trade.entry === "number" ? trade.entry.toFixed(2) : "Unavailable"],
+    ["Exit", typeof trade.exit === "number" ? trade.exit.toFixed(2) : "Unavailable"],
+    ["Initial investment", trade.entry && trade.quantity ? formatEuro(Math.abs(trade.entry * trade.quantity)) : "Unavailable"],
+    ["Quantity", typeof trade.quantity === "number" ? String(trade.quantity) : "Unavailable"],
+    ["Profit", formatNullableEuro(trade.pnl)],
+    ["Profit %", formatNullablePercent(trade.pnl_pct)],
+    ["Opened at", trade.date || "Unavailable"],
+    ["Closed at", trade.exit ? trade.date || "Unavailable" : "Unavailable"],
+    ["Portfolio", trade.portfolio || "Unavailable"],
+    ["Fees", formatNullableEuro(trade.fees)],
+  ];
+
+  return (
+    <div className="drawer-backdrop" role="presentation" onClick={onClose}>
+      <aside className="detail-drawer" role="dialog" aria-label="Trade detail" onClick={(event) => event.stopPropagation()}>
+        <header>
+          <div>
+            <span>Top Trade Detail</span>
+            <h2>{trade.symbol}</h2>
+          </div>
+          <button type="button" onClick={onClose}>×</button>
+        </header>
+        <div className="detail-grid">
+          {rows.map(([label, value]) => (
+            <p key={label}><span>{label}</span><b>{value}</b></p>
+          ))}
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+function IssueDrawer({ issue, onClose }: { issue: SystemIssue; onClose: () => void }) {
+  return (
+    <div className="drawer-backdrop" role="presentation" onClick={onClose}>
+      <aside className="detail-drawer" role="dialog" aria-label="System issue detail" onClick={(event) => event.stopPropagation()}>
+        <header>
+          <div>
+            <span>System Issue</span>
+            <h2>{issue.service}</h2>
+          </div>
+          <button type="button" onClick={onClose}>×</button>
+        </header>
+        <div className="detail-grid">
+          <p><span>Level</span><b>{issue.level}</b></p>
+          <p><span>Service</span><b>{issue.service}</b></p>
+          <p className="detail-grid--wide"><span>Message</span><b>{issue.message}</b></p>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+function SearchPanel({ results }: { results: ResourceResponse<MarketSearchResult[]> }) {
+  return (
+    <div className="search-panel">
+      {results.status === "loading" ? <p className="state-line">Searching live provider...</p> : null}
+      {results.status === "not_configured" ? <p className="state-line">Market search not configured</p> : null}
+      {results.status === "error" || results.status === "unavailable" ? <p className="state-line">{results.message || "Search unavailable"}</p> : null}
+      {results.status === "empty" ? <p className="state-line">{results.message || "No stocks found"}</p> : null}
+      {results.status === "ready" ? results.data.map((item) => (
+        <button className="search-result" type="button" key={item.ticker}>
+          <span className="search-logo">{item.logo_url ? <img src={item.logo_url} alt="" /> : item.ticker.slice(0, 1)}</span>
+          <span><strong>{item.ticker}</strong><em>{item.name}</em></span>
+          <b>{typeof item.price === "number" ? formatEuro(item.price) : "Price unavailable"}</b>
+        </button>
+      )) : null}
+    </div>
+  );
+}
+
+function KpiGrid({
+  kpis,
+  portfolioSummary,
+  portfolios,
+  selectedPortfolioId,
+}: {
+  kpis: LiveKpis | null;
+  portfolioSummary: ResourceResponse<VirtualPortfolioSummaryPayload> | null;
+  portfolios: ResourceResponse<PortfolioSnapshot[]> | null;
+  selectedPortfolioId: string;
+}) {
+  const virtualKpis = portfolioSummary?.status === "ready" ? kpisFromVirtualSummary(portfolioSummary.data, portfolios, selectedPortfolioId) : null;
+  const displayKpis = virtualKpis ?? kpis;
+  const cards: Kpi[] = [
+    {
+      label: "Total Balance",
+      value: displayKpis?.totalBalance ?? "Loading...",
+      detail: displayKpis?.totalDetail ?? "virtual ledger loading",
+      icon: WalletCards,
+      tone: "blue",
+    },
+    {
+      label: "Daily P&L",
+      value: displayKpis?.dailyPnl ?? "Loading...",
+      detail: displayKpis?.dailyDetail ?? "virtual ledger loading",
+      icon: LineChart,
+      tone: "green",
+    },
+    {
+      label: "Realized Return",
+      value: displayKpis?.weeklyReturn ?? "Loading...",
+      detail: displayKpis?.weeklyDetail ?? "history unavailable",
+      icon: LineChart,
+      tone: "purple",
+    },
+    {
+      label: "Open Positions",
+      value: displayKpis?.openPositions ?? "Loading...",
+      detail: displayKpis?.openDetail ?? "virtual ledger loading",
+      icon: Briefcase,
+      tone: "orange",
+    },
+  ];
+
+  return (
+    <section className="kpi-grid">
+      {cards.map((kpi) => {
+        const Icon = kpi.icon;
+        return (
+          <article className="kpi-card" key={kpi.label}>
+            <p>{kpi.label}{kpi.label === "Total Balance" ? <Eye size={16} /> : null}</p>
+            <strong>{kpi.value}</strong>
+            <span className={kpi.detail.includes("Short") ? "split-detail" : ""}>{kpi.detail}</span>
+            <Icon className={`kpi-art kpi-art--${kpi.tone}`} size={38} />
+          </article>
+        );
+      })}
+    </section>
+  );
+}
+
+function PortfolioPerformanceCard({ performance }: { performance: ResourceResponse<PortfolioPerformancePayload> | null }) {
+  const performancePoints = useMemo(() => parsePerformanceSeries(performance?.data.series ?? []), [performance]);
+  const chartState = getPerformanceState(performance, performancePoints);
+  const unavailable = chartState !== "configured";
+  const statusMessage = performance?.message || (
+    chartState === "loading"
+      ? "Portfolio performance history is loading"
+      : chartState === "empty"
+        ? "Portfolio performance history is empty"
+        : chartState === "error"
+          ? "Portfolio performance history unavailable"
+          : "Portfolio performance history is not configured"
+  );
+  return (
+    <section className="chart-panel">
+      <div className="chart-toolbar">
+        <ChartToolbar />
+        <div className="market-tabs">
+          <strong>Portfolios</strong>
+          <Star size={15} fill="#fbbf24" />
+          {["1D", "1W", "1M", "3M", "YTD"].map((item) => <button key={item} className={item === "1M" ? "active" : ""} type="button">{item}</button>)}
+          <button type="button">All</button>
+          <button className="indicators" type="button">Portfolio selector <ChevronDown size={13} /></button>
+        </div>
+        <div className="chart-actions">
+          <ChartActionButton label="Chart settings" icon={Settings} />
+          <ChartActionButton label="Fullscreen chart" icon={Maximize} />
+          <ChartActionButton label="Capture chart" icon={Camera} />
+          <ChartActionButton label="Snapshot layout" icon={Camera} />
+        </div>
+      </div>
+      <div className="ohlc">
+        <strong>Portfolio performance · real history</strong>
+        <span><b>{chartState === "configured" ? "Live series" : statusMessage}</b></span>
+      </div>
+      <div className="indicator-labels">
+        <p>Selected portfolios <b className="orange">All configured</b></p>
+        <p>Timeframe <b className="blue">1M</b></p>
+        <p>Status <b className={unavailable ? "red" : "blue"}>{chartState === "loading" ? "Loading" : unavailable ? "Data unavailable" : "Ready"}</b></p>
+        <button type="button">⌃</button>
+      </div>
+      <ChartSvg disabled={unavailable} points={unavailable ? [] : performancePoints} />
+      {unavailable ? <div className="disabled-chart-state"><strong>Portfolio performance unavailable</strong><span>{statusMessage}</span></div> : null}
+      <div className="volume-label">Capital flow <b>{unavailable ? "not configured" : "live"}</b></div>
+      <div className="tv-mark">TV</div>
+      <div className="chart-footer">Portfolio view <span>%</span> <span>log</span> <span>auto</span></div>
+    </section>
+  );
+}
+
+function ChartToolbar() {
+  const [armedTool, setArmedTool] = useState<string | null>(null);
+  const tools = [
+    { id: "cursor", label: "Cursor / selection", glyph: "+" },
+    { id: "trendline", label: "Trendline", glyph: "⌁" },
+    { id: "annotation", label: "Annotation", glyph: "≋" },
+    { id: "zoom", label: "Zoom", glyph: "⌬" },
+    { id: "reset", label: "Reset view", glyph: "⇄" },
+    { id: "curve", label: "Curve tool", glyph: "⌒" },
+    { id: "text", label: "Text note", glyph: "T" },
+    { id: "indicator", label: "Indicators", glyph: "⊕" },
+    { id: "layout", label: "Chart layout", glyph: "▱" },
+    { id: "focus", label: "Focus mode", glyph: "⊙" },
+    { id: "layers", label: "Layers", glyph: "▣" },
+  ];
+
+  return (
+    <div className="tool-stack" aria-label="Chart tools">
+      {tools.map((tool) => (
+        <button
+          key={tool.id}
+          className={armedTool === tool.id ? "is-armed" : undefined}
+          type="button"
+          title={tool.label}
+          aria-label={tool.label}
+          onClick={() => {
+            setArmedTool(tool.id);
+            window.setTimeout(() => setArmedTool((current) => current === tool.id ? null : current), 900);
+            console.debug(`[Trady chart] ${tool.id} is not implemented yet`);
+          }}
+        >
+          {tool.glyph}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ChartActionButton({ label, icon: Icon }: { label: string; icon: LucideIcon }) {
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      onClick={() => console.debug(`[Trady chart] ${label} is not implemented yet`)}
+    >
+      <Icon size={18} />
+    </button>
+  );
+}
+
+function getPerformanceState(performance: ResourceResponse<PortfolioPerformancePayload> | null, points: PerformancePoint[]): PerformanceChartState {
+  if (!performance || performance.status === "loading") {
+    return "loading";
+  }
+  if (performance.status === "ready") {
+    return points.length >= 2 ? "configured" : "empty";
+  }
+  if (performance.status === "not_configured") {
+    return "not_configured";
+  }
+  if (performance.status === "empty") {
+    return "empty";
+  }
+  return "error";
+}
+
+function parsePerformanceSeries(series: unknown[]): PerformancePoint[] {
+  return series
+    .map((item, index): PerformancePoint | null => {
+      if (!item || typeof item !== "object") {
+        return null;
+      }
+      const row = item as Record<string, unknown>;
+      const equity = readFiniteNumber(row.equity ?? row.total_equity ?? row.value ?? row.balance);
+      if (equity === null) {
+        return null;
+      }
+      const label = readSeriesLabel(row.date ?? row.timestamp ?? row.time ?? row.generated_at ?? index + 1);
+      const benchmark = readFiniteNumber(row.benchmark ?? row.benchmark_equity ?? row.spy ?? row.index);
+      const volume = readFiniteNumber(row.volume ?? row.capital_flow ?? row.flow);
+
+      return {
+        date: label,
+        equity,
+        benchmark: benchmark ?? undefined,
+        volume: volume ?? undefined,
+      };
+    })
+    .filter((point): point is PerformancePoint => Boolean(point));
+}
+
+function readFiniteNumber(value: unknown): number | null {
+  const numeric = typeof value === "number" ? value : typeof value === "string" ? Number(value.replace(/,/g, "")) : Number.NaN;
+  return Number.isFinite(numeric) ? numeric : null;
+}
+
+function readSeriesLabel(value: unknown): string {
+  if (typeof value === "string" && value.trim()) {
+    const date = new Date(value);
+    if (!Number.isNaN(date.getTime())) {
+      return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(date);
+    }
+    return value;
+  }
+  return String(value);
+}
+
+function buildLinePath(points: PerformancePoint[], key: "equity" | "benchmark", min: number, max: number): string {
+  const width = 880;
+  const left = 30;
+  const top = 42;
+  const bottom = 286;
+  const range = max - min || 1;
+  const segments: string[] = [];
+
+  points.forEach((point, index) => {
+    const value = key === "equity" ? point.equity : point.benchmark;
+    if (typeof value !== "number") {
+      return;
+    }
+    const x = left + (index / Math.max(1, points.length - 1)) * width;
+    const y = bottom - ((value - min) / range) * (bottom - top);
+    segments.push(`${segments.length ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`);
+  });
+
+  return segments.join(" ");
+}
+
+function formatAxisValue(value: number): string {
+  if (Math.abs(value) >= 1_000_000) {
+    return `${(value / 1_000_000).toFixed(1)}M`;
+  }
+  if (Math.abs(value) >= 1_000) {
+    return `${(value / 1_000).toFixed(0)}K`;
+  }
+  return value.toFixed(0);
+}
+
+function ChartSvg({ disabled = false, points = [] }: { disabled?: boolean; points?: PerformancePoint[] }) {
+  const hasRealSeries = !disabled && points.length >= 2;
+  if (hasRealSeries) {
+    const values = points.flatMap((point) => [point.equity, point.benchmark]).filter((value): value is number => typeof value === "number" && Number.isFinite(value));
+    const rawMin = Math.min(...values);
+    const rawMax = Math.max(...values);
+    const padding = Math.max((rawMax - rawMin) * 0.08, 1);
+    const min = rawMin - padding;
+    const max = rawMax + padding;
+    const equityPath = buildLinePath(points, "equity", min, max);
+    const benchmarkPath = buildLinePath(points, "benchmark", min, max);
+    const equityArea = `${equityPath} L910 286 L30 286 Z`;
+    const maxVolume = Math.max(...points.map((point) => point.volume ?? 0), 1);
+    const labelIndexes = Array.from(new Set([0, Math.floor((points.length - 1) / 2), points.length - 1]));
+
+    return (
+      <svg className="chart-svg" viewBox="0 0 949 326" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="realPortfolioFill" x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.24" />
+            <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.02" />
+          </linearGradient>
+        </defs>
+        {Array.from({ length: 11 }).map((_, i) => <line key={`v-${i}`} x1={i * 94.9} x2={i * 94.9} y1="0" y2="326" className="grid-line" />)}
+        {Array.from({ length: 8 }).map((_, i) => <line key={`h-${i}`} x1="0" x2="949" y1={i * 46.5} y2={i * 46.5} className="grid-line" />)}
+        {points.map((point, index) => {
+          const height = Math.max(4, ((point.volume ?? 0) / maxVolume) * 56);
+          const x = 28 + (index / Math.max(1, points.length - 1)) * 880;
+          return <rect key={`${point.date}-${index}`} className="real-volume" x={x.toFixed(1)} y={(318 - height).toFixed(1)} width="9" height={height.toFixed(1)} />;
+        })}
+        <path className="real-equity-fill" d={equityArea} />
+        {benchmarkPath ? <path className="real-benchmark-line" d={benchmarkPath} /> : null}
+        <path className="real-equity-line" d={equityPath} />
+        {Array.from({ length: 6 }).map((_, index) => {
+          const value = max - ((max - min) / 5) * index;
+          return <text key={index} x="914" y={72 + index * 42} className="price-axis">{formatAxisValue(value)}</text>;
+        })}
+        {labelIndexes.map((index) => {
+          const x = 30 + (index / Math.max(1, points.length - 1)) * 880;
+          return <text key={index} x={x.toFixed(1)} y="323" className="date-axis">{points[index]?.date}</text>;
+        })}
+      </svg>
+    );
+  }
+
+  return (
+    <svg className={`chart-svg${disabled ? " chart-svg--disabled" : ""}`} viewBox="0 0 949 326" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="chartBlue" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0%" stopColor="#1d4ed8" stopOpacity="0.16" />
+          <stop offset="100%" stopColor="#1d4ed8" stopOpacity="0.02" />
+        </linearGradient>
+      </defs>
+      {Array.from({ length: 11 }).map((_, i) => <line key={`v-${i}`} x1={i * 94.9} x2={i * 94.9} y1="0" y2="326" className="grid-line" />)}
+      {Array.from({ length: 8 }).map((_, i) => <line key={`h-${i}`} x1="0" x2="949" y1={i * 46.5} y2={i * 46.5} className="grid-line" />)}
+      <path className="bb-fill" d="M30 250 C150 210 190 170 290 76 C380 160 510 180 600 220 C720 190 760 90 850 75 C890 70 910 75 932 80 L932 150 C850 142 760 174 680 206 C570 255 430 235 340 220 C230 190 150 240 30 286 Z" />
+      <path className="bb-line" d="M30 250 C150 210 190 170 290 76 C380 160 510 180 600 220 C720 190 760 90 850 75 C890 70 910 75 932 80" />
+      <path className="bb-line bb-line--low" d="M30 286 C150 240 230 190 340 220 C430 235 570 255 680 206 C760 174 850 142 932 150" />
+      <path className="ma-orange" d="M30 272 C150 242 220 205 300 150 C380 168 470 205 585 220 C710 206 780 156 932 128" />
+      <path className="ma-blue" d="M30 266 C150 228 250 188 330 112 C430 150 530 215 620 226 C735 210 808 130 932 132" />
+      {candles.map(([x, y, h, tone]) => (
+        <g key={`${x}-${y}`} className={tone === "up" ? "candle-up" : "candle-down"}>
+          <line x1={x + 5} x2={x + 5} y1={y - 12} y2={y + h + 10} />
+          <rect x={x} y={y} width="10" height={h} rx="1" />
+        </g>
+      ))}
+      {Array.from({ length: 44 }).map((_, index) => {
+        const height = 14 + ((index * 17) % 42);
+        const tone = index % 4 === 0 || index % 5 === 0 ? "down" : "up";
+        return <rect key={index} className={tone === "up" ? "vol-up" : "vol-down"} x={28 + index * 20} y={318 - height} width="9" height={height} />;
+      })}
+      <text x="914" y="90" className="price-axis">72,000.00</text>
+      <text x="914" y="125" className="price-axis">68,000.00</text>
+      <text x="914" y="170" className="price-axis">60,000.00</text>
+      <text x="914" y="213" className="price-axis">56,000.00</text>
+      <text x="914" y="256" className="price-axis">52,000.00</text>
+      <text x="914" y="300" className="price-axis">48,000.00</text>
+      <text x="80" y="323" className="date-axis">15</text>
+      <text x="190" y="323" className="date-axis">Feb</text>
+      <text x="285" y="323" className="date-axis">15</text>
+      <text x="430" y="323" className="date-axis">Mar</text>
+      <text x="535" y="323" className="date-axis">15</text>
+      <text x="650" y="323" className="date-axis">Apr</text>
+      <text x="790" y="323" className="date-axis">May</text>
+      <text x="890" y="323" className="date-axis">15</text>
+    </svg>
+  );
+}
+
+function RightRail({
+  topTrades,
+  allocation,
+  system,
+  issues,
+  onSelectTrade,
+  onSelectIssue,
+}: {
+  topTrades: ResourceResponse<TradeRecord[]> | null;
+  allocation: ResourceResponse<AllocationResponse> | null;
+  system: SystemSnapshot | null;
+  issues: ResourceResponse<SystemIssue[]> | null;
+  onSelectTrade: (trade: TradeRecord) => void;
+  onSelectIssue: (issue: SystemIssue) => void;
+}) {
+  return (
+    <aside className="right-rail">
+      <TopTrades trades={topTrades} onSelectTrade={onSelectTrade} />
+      <Allocation allocation={allocation} />
+      <SystemStatus system={system} issues={issues} onSelectIssue={onSelectIssue} />
+    </aside>
+  );
+}
+
+function TopTrades({ trades, onSelectTrade }: { trades: ResourceResponse<TradeRecord[]> | null; onSelectTrade: (trade: TradeRecord) => void }) {
+  const rows = trades?.data ?? [];
+  return (
+    <section className="watch-panel rail-panel">
+      <PanelHead title="Top Trade" action />
+      <div className="watch-head top-trade-head"><span>Rank</span><span>Symbol</span><span>P&L</span><span>%</span></div>
+      {trades?.status === "ready" ? rows.map((item, index) => (
+        <button className="watch-row top-trade-row" key={item.id} type="button" onClick={() => onSelectTrade(item)}>
+          <span>#{index + 1}</span>
+          <span>{item.symbol}</span>
+          <span className={(item.pnl ?? 0) >= 0 ? "up" : "down"}>{formatNullableEuro(item.pnl)}</span>
+          <span className={(item.pnl_pct ?? 0) >= 0 ? "up" : "down"}>{formatNullablePercent(item.pnl_pct)}</span>
+        </button>
+      )) : <RailState message={trades?.message || "No real top trades available"} />}
+    </section>
+  );
+}
+
+function Allocation({ allocation }: { allocation: ResourceResponse<AllocationResponse> | null }) {
+  const items = allocation?.data.items ?? [];
+  const gradient = items.length
+    ? `conic-gradient(${items.map((item, index) => {
+      const start = items.slice(0, index).reduce((sum, entry) => sum + entry.weight * 100, 0);
+      const end = start + item.weight * 100;
+      return `${allocationColors[index % allocationColors.length]} ${start}% ${end}%`;
+    }).join(", ")})`
+    : "conic-gradient(rgba(100,116,139,0.35) 0 100%)";
+
+  return (
+    <section className="allocation-panel rail-panel">
+      <PanelHead title="Portfolio Allocation" link="View Details" />
+      <div className="donut" style={{ background: gradient }}><span>Total<br /><b>{allocation?.status === "ready" ? formatEuro(allocation.data.total) : "Unavailable"}</b></span></div>
+      <ul className="allocation-list">
+        {allocation?.status === "ready" ? items.slice(0, 5).map((item, index) => (
+          <li key={item.symbol}><i className="alloc-dot" style={{ background: allocationColors[index % allocationColors.length] }} />{item.symbol} {(item.weight * 100).toFixed(1)}%</li>
+        )) : <li>{allocation?.message || "Stock allocation unavailable"}</li>}
+      </ul>
+    </section>
+  );
+}
+
+function SystemStatus({
+  system,
+  issues,
+  onSelectIssue,
+}: {
+  system: SystemSnapshot | null;
+  issues: ResourceResponse<SystemIssue[]> | null;
+  onSelectIssue: (issue: SystemIssue) => void;
+}) {
+  const systemItems = systemItemsFromSnapshot(system);
+  const firstIssue = issues?.data?.find((issue) => issue.level !== "ok") ?? issues?.data?.[0];
+  return (
+    <section className="system-panel rail-panel">
+      <PanelHead title="System Status" />
+      <div className="system-grid">
+        {systemItems.map((item) => {
+          const Icon = item.icon;
+          return (
+            <article key={item.label} className={`system-card--${item.tone ?? "ok"}`}>
+              <Icon size={25} />
+              <div><strong>{item.label}</strong><b>{item.value}</b><span>{item.detail}</span></div>
+            </article>
+          );
+        })}
+      </div>
+      {firstIssue ? <button className="system-issue-line" type="button" onClick={() => onSelectIssue(firstIssue)}>{firstIssue.message}</button> : null}
+      <a className="system-logs" href="/system-logs">View System Logs <ChevronRight size={16} /></a>
+    </section>
+  );
+}
+
+function RecentTrades({
+  trades,
+  onSelectTrade,
+}: {
+  trades: ResourceResponse<TradeRecord[]> | null;
+  onSelectTrade: (trade: TradeRecord) => void;
+}) {
+  const rows = trades?.data ?? [];
+  return (
+    <section className="trades-panel bottom-panel">
+      <h2>Recent Trades</h2>
+      <table>
+        <thead><tr><th>Symbol</th><th>Side</th><th>Entry</th><th>Exit</th><th>P&amp;L</th><th>Status</th></tr></thead>
+        <tbody>
+          {trades?.status === "ready" ? rows.slice(0, 5).map((trade) => (
+            <tr key={trade.id} onClick={() => onSelectTrade(trade)}>
+              <td>{trade.symbol}</td>
+              <td><span className={trade.side === "Long" ? "pill long" : "pill short"}>{trade.side}</span></td>
+              <td>{typeof trade.entry === "number" ? trade.entry.toFixed(2) : "-"}</td>
+              <td>{typeof trade.exit === "number" ? trade.exit.toFixed(2) : "-"}</td>
+              <td className={(trade.pnl ?? 0) >= 0 ? "up" : "down"}>{formatNullableEuro(trade.pnl)}</td>
+              <td><span className="pill closed">{trade.status}</span></td>
+            </tr>
+          )) : (
+            <tr><td colSpan={6} className="table-state">{trades?.message || "No real trades available"}</td></tr>
+          )}
+        </tbody>
+      </table>
+      <a href="/trades">View All Trades <ChevronRight size={16} /></a>
+    </section>
+  );
+}
+
+function PortfolioCard({
+  snapshot,
+  allocation,
+  trades,
+  performance,
+  portfolioSummary,
+}: {
+  snapshot: BrokerSnapshot | null;
+  allocation: ResourceResponse<AllocationResponse> | null;
+  trades: ResourceResponse<TradeRecord[]> | null;
+  performance: ResourceResponse<PortfolioPerformancePayload> | null;
+  portfolioSummary: ResourceResponse<VirtualPortfolioSummaryPayload> | null;
+}) {
+  const metrics = snapshot?.metrics ?? {};
+  const connected = Boolean(snapshot?.status?.connected);
+  const stale = Boolean(snapshot?.stale);
+  const virtualSummary = portfolioSummary?.status === "ready" ? portfolioSummary.data : null;
+  const usingVirtualFallback = !connected && Boolean(virtualSummary);
+  const totalEquity = numberOrZero(metrics.net_liquidation) || numberOrZero(virtualSummary?.total_equity);
+  const cash = numberOrZero(metrics.cash) || numberOrZero(virtualSummary?.cash_available);
+  const buyingPower = numberOrZero(metrics.buying_power) || numberOrZero(virtualSummary?.cash_available);
+  const grossExposure = numberOrZero(metrics.gross_position_value) || numberOrZero(virtualSummary?.positions_value);
+  const leverage = numberOrZero(metrics.leverage);
+  const realizedPnl = numberOrZero(metrics.realized_pnl) || numberOrZero(virtualSummary?.realized_pnl);
+  const unrealizedPnl = numberOrZero(metrics.unrealized_pnl) || numberOrZero(virtualSummary?.unrealized_pnl);
+  const totalPnl = numberOrZero(metrics.total_pnl) || numberOrZero(virtualSummary?.total_pnl) || realizedPnl + unrealizedPnl;
+  const exposurePercent = totalEquity ? (grossExposure / totalEquity) * 100 : 0;
+  const mainAllocation = allocation?.data.items?.[0];
+  const latestTrade = trades?.data?.[0];
+  const historyReady = performance?.status === "ready";
+  const openPositions = connected ? numberOrZero(metrics.positions_count) : numberOrZero(virtualSummary?.open_positions);
+  const statusLabel = connected && !stale ? "Paper broker live" : connected && stale ? "Paper broker stale" : usingVirtualFallback ? "Virtual ledger fallback" : "Broker unavailable";
+  const statusBadge = connected ? "Paper" : usingVirtualFallback ? "Virtual" : "Offline";
+
+  return (
+    <section className="portfolio-card bottom-panel">
+      <header className="portfolio-card-head">
+        <div>
+          <h2>Portfolio Card</h2>
+          <span>{statusLabel}</span>
+        </div>
+        <b className={connected || usingVirtualFallback ? "portfolio-status--ready" : "portfolio-status--warn"}>{statusBadge}</b>
+      </header>
+      <div className="portfolio-balance">
+        <span>Total Equity</span>
+        <strong>{connected || usingVirtualFallback || totalEquity ? formatEuro(totalEquity) : "Unavailable"}</strong>
+        <em className={totalPnl >= 0 ? "up" : "down"}>{connected || usingVirtualFallback || totalPnl ? `${formatEuro(totalPnl)} total P&L` : "P&L unavailable"}</em>
+      </div>
+      <div className="portfolio-ring" style={{ "--portfolio-exposure": `${Math.max(0, Math.min(100, exposurePercent))}%` } as CSSProperties}>
+        <span>{exposurePercent ? `${exposurePercent.toFixed(0)}%` : "--"}<b>Exposure</b></span>
+      </div>
+      <div className="portfolio-metrics">
+        <p><span>Cash</span><b>{connected || usingVirtualFallback || cash ? formatEuro(cash) : "Unavailable"}</b></p>
+        <p><span>Buying Power</span><b>{connected || usingVirtualFallback || buyingPower ? formatEuro(buyingPower) : "Unavailable"}</b></p>
+        <p><span>Unrealized</span><b className={unrealizedPnl >= 0 ? "up" : "down"}>{connected || usingVirtualFallback || unrealizedPnl ? formatEuro(unrealizedPnl) : "Unavailable"}</b></p>
+        <p><span>Realized</span><b className={realizedPnl >= 0 ? "up" : "down"}>{connected || usingVirtualFallback || realizedPnl ? formatEuro(realizedPnl) : "Unavailable"}</b></p>
+        <p><span>Positions</span><b>{connected || usingVirtualFallback ? `${openPositions} open` : "Unavailable"}</b></p>
+        <p><span>Leverage</span><b>{connected ? `${leverage.toFixed(2)}x` : usingVirtualFallback ? "1.00x" : "Unavailable"}</b></p>
+      </div>
+      <div className="portfolio-foot">
+        <p><span>Top allocation</span><b>{mainAllocation ? `${mainAllocation.symbol} ${(mainAllocation.weight * 100).toFixed(1)}%` : allocation?.message || "Unavailable"}</b></p>
+        <p><span>Latest trade</span><b>{latestTrade ? `${latestTrade.symbol} ${latestTrade.side}` : trades?.message || "No trades"}</b></p>
+        <p><span>History</span><b>{historyReady ? "Ready" : performance?.message || "Not configured"}</b></p>
+      </div>
+    </section>
+  );
+}
+
+function PanelHead({ title, action, link }: { title: string; action?: boolean; link?: string }) {
+  return (
+    <header className="panel-head">
+      <h2>{title}</h2>
+      {action ? <span><Plus size={18} /><MoreHorizontal size={20} /></span> : null}
+      {link ? <button type="button">{link} <ChevronRight size={15} /></button> : null}
+    </header>
+  );
+}
