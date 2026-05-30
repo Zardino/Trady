@@ -16,12 +16,14 @@ import {
   Settings,
   Shield,
   Star,
+  Trophy,
   UserRound,
   WalletCards,
   Zap,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { TotalBalanceCard } from "@/components/total-balance-card";
+import { OpenPositionsCard } from "@/components/open-positions-card";
 
 /* ============================================================================
  * Trady Dashboard — replica statica 1:1 dello screenshot di riferimento.
@@ -53,12 +55,24 @@ const navItems: NavItem[] = [
 
 type Kpi = { label: string; value: string; detail: string; icon: LucideIcon; tone: "blue" | "green" | "purple" | "orange"; eye?: boolean };
 
-const kpis: Kpi[] = [
-  { label: "Total Balance", value: "10.000 €", detail: "10 virtual portfolios · global virtual total", icon: WalletCards, tone: "blue", eye: true },
-  { label: "Daily P&L", value: "0 €", detail: "0.00% internal P&L", icon: LineChart, tone: "green" },
-  { label: "Realized Return", value: "0 €", detail: "0 € unrealized", icon: LineChart, tone: "purple" },
-  { label: "Open Positions", value: "0", detail: "0 positions · 0 orders", icon: Briefcase, tone: "orange" },
-];
+// Riga KPI (4 card, ordine sinistra→destra):
+//   1 · Total Balance    — dati reali IBKR (componente <TotalBalanceCard/>)
+//   2 · Daily P&L        — placeholder (sotto)
+//   3 · Open Positions   — dati reali IBKR (componente <OpenPositionsCard/>)
+//   4 · Best Portfolio   — placeholder strutturato (sotto)
+const dailyPnl: Kpi = { label: "Daily P&L", value: "0 €", detail: "0.00% internal P&L", icon: LineChart, tone: "green" };
+
+// Best Portfolio — portafoglio col miglior rendimento storico di sempre.
+// Per ora placeholder: quando esisterà l'endpoint dedicato (es.
+// /portfolios/all-time-best) basterà sostituire name/returnPct con i dati veri.
+const bestPortfolio = {
+  label: "Best Portfolio",
+  name: "Momentum Core",
+  returnPct: "143.8%",
+  caption: "all-time return",
+  icon: Trophy,
+  tone: "purple" as const,
+};
 
 const chart = {
   title: "Portfolios",
@@ -252,20 +266,42 @@ function Topbar() {
 function KpiGrid() {
   return (
     <section className="kpi-grid">
-      {/* Total Balance: unica card collegata a dati reali (IBKR paper, read-only). */}
+      {/* 1 · Total Balance — dati reali IBKR (read-only) */}
       <TotalBalanceCard />
-      {kpis.slice(1).map((kpi) => {
-        const Icon = kpi.icon;
-        return (
-          <article className="kpi-card" key={kpi.label}>
-            <p>{kpi.label}{kpi.eye ? <Eye size={16} /> : null}</p>
-            <strong>{kpi.value}</strong>
-            <span>{kpi.detail}</span>
-            <Icon className={`kpi-art kpi-art--${kpi.tone}`} size={38} />
-          </article>
-        );
-      })}
+      {/* 2 · Daily P&L — placeholder */}
+      <StaticKpiCard kpi={dailyPnl} />
+      {/* 3 · Open Positions — dati reali IBKR (totale + split long/short) */}
+      <OpenPositionsCard />
+      {/* 4 · Best Portfolio — placeholder (miglior rendimento storico) */}
+      <BestPortfolioCard />
     </section>
+  );
+}
+
+// Card KPI statica generica (stessa struttura visiva delle card reali).
+function StaticKpiCard({ kpi }: { kpi: Kpi }) {
+  const Icon = kpi.icon;
+  return (
+    <article className="kpi-card">
+      <p>{kpi.label}{kpi.eye ? <Eye size={16} /> : null}</p>
+      <strong>{kpi.value}</strong>
+      <span>{kpi.detail}</span>
+      <Icon className={`kpi-art kpi-art--${kpi.tone}`} size={38} />
+    </article>
+  );
+}
+
+// Card "Best Portfolio": nome del portafoglio migliore come valore principale,
+// rendimento % in evidenza nel sottotesto (verde, con la freccia "↑" delle KPI).
+function BestPortfolioCard() {
+  const Icon = bestPortfolio.icon;
+  return (
+    <article className="kpi-card">
+      <p>{bestPortfolio.label}</p>
+      <strong>{bestPortfolio.name}</strong>
+      <span>{bestPortfolio.returnPct} {bestPortfolio.caption}</span>
+      <Icon className={`kpi-art kpi-art--${bestPortfolio.tone}`} size={38} />
+    </article>
   );
 }
 

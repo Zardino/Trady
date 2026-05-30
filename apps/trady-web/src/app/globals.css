@@ -3,14 +3,14 @@
 @tailwind utilities;
 
 :root {
-  --bg: #070d14;
-  --sidebar: #07111b;
-  --panel: #0d1621;
-  --panel-2: #0f1a27;
-  --line: #1d2a3a;
-  --muted: #9ba8ba;
-  --muted-2: #6f7c90;
-  --text: #f4f7fb;
+  --bg: #000000;
+  --sidebar: #060608;
+  --panel: #0d0d10;
+  --panel-2: #121216;
+  --line: #242429;
+  --muted: #9a9aa4;
+  --muted-2: #6b6b75;
+  --text: #f4f5f7;
   --blue: #3b82f6;
   --green: #10d396;
   --red: #ff4d57;
@@ -63,9 +63,7 @@ button {
 }
 
 .wireframe-viewport {
-  background:
-    radial-gradient(circle at 70% 0%, rgba(35, 95, 165, 0.12), transparent 30%),
-    #050b12;
+  background: #000000;
 }
 
 .trade-page {
@@ -74,23 +72,19 @@ button {
   height: 941px;
   transform-origin: top left;
   overflow: hidden;
-  background:
-    radial-gradient(circle at 46% 2%, rgba(33, 150, 243, 0.055), transparent 32%),
-    var(--bg);
+  background: var(--bg);
 }
 
 .wireframe-page {
-  background:
-    radial-gradient(circle at 54% 18%, rgba(31, 85, 145, 0.09), transparent 34%),
-    linear-gradient(180deg, #07111b 0%, #050b12 100%);
+  background: #000000;
 }
 
 .wireframe-card,
 .wireframe-top-control,
 .wireframe-sidebar {
-  border: 1px solid rgba(88, 121, 160, 0.36);
+  border: 1px solid rgba(48, 48, 56, 0.36);
   background:
-    linear-gradient(145deg, rgba(14, 28, 44, 0.94), rgba(8, 18, 30, 0.94));
+    linear-gradient(145deg, rgba(18, 18, 22, 0.94), rgba(10, 10, 13, 0.94));
   box-shadow:
     inset 0 1px 0 rgba(143, 180, 220, 0.04),
     0 18px 54px rgba(0, 0, 0, 0.18);
@@ -231,8 +225,8 @@ button {
 
 .wireframe-placeholder-panel {
   background:
-    linear-gradient(145deg, rgba(14, 28, 44, 0.94), rgba(8, 18, 30, 0.94));
-  border-color: rgba(88, 121, 160, 0.36);
+    linear-gradient(145deg, rgba(18, 18, 22, 0.94), rgba(10, 10, 13, 0.94));
+  border-color: rgba(48, 48, 56, 0.36);
   box-shadow:
     inset 0 1px 0 rgba(143, 180, 220, 0.04),
     0 18px 54px rgba(0, 0, 0, 0.18);
@@ -248,11 +242,11 @@ button {
   right: 20px;
   top: 98px;
   bottom: 38px;
-  border-top: 1px solid rgba(42, 58, 78, 0.38);
-  border-left: 1px solid rgba(42, 58, 78, 0.28);
+  border-top: 1px solid rgba(46, 46, 54, 0.38);
+  border-left: 1px solid rgba(46, 46, 54, 0.28);
   background:
-    linear-gradient(rgba(43, 61, 82, 0.16) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(43, 61, 82, 0.16) 1px, transparent 1px);
+    linear-gradient(rgba(46, 46, 54, 0.16) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(46, 46, 54, 0.16) 1px, transparent 1px);
   background-size: 100% 46px, 118px 100%;
   opacity: 0.7;
 }
@@ -285,7 +279,7 @@ button {
 .live-kpi-patch {
   position: absolute;
   height: 60px;
-  background: linear-gradient(180deg, #0d1723 0%, #0c151f 100%);
+  background: linear-gradient(180deg, #0e0e12 0%, #0a0a0c 100%);
   overflow: hidden;
 }
 
@@ -368,8 +362,8 @@ button {
   inset: 0 auto 0 0;
   width: 224px;
   padding: 22px 14px;
-  background: #07111b;
-  border-right: 1px solid #203044;
+  background: #060608;
+  border-right: 1px solid #1b1b20;
 }
 
 .brand {
@@ -386,11 +380,11 @@ button {
 
 .upgrade-card button[aria-disabled="true"] {
   color: #91a0b5;
-  background: #132033;
+  background: #16161c;
 }
 
 .upgrade-card:hover {
-  background: #0a1726;
+  background: #15151b;
 }
 
 .upgrade-card:hover .upgrade-icon {
@@ -503,7 +497,7 @@ button {
   padding: 48px 17px 14px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #091522;
+  background: #0d0d10;
   transition: border-color 190ms ease, box-shadow 190ms ease, transform 190ms ease, background 190ms ease;
 }
 
@@ -570,7 +564,7 @@ button {
   padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #091522;
+  background: #0d0d10;
   cursor: pointer;
   transition: border-color 190ms ease, box-shadow 190ms ease, transform 190ms ease, background 190ms ease;
 }
@@ -670,7 +664,7 @@ button {
   height: 46px;
   padding: 0 15px;
   color: #909caf;
-  background: #0b1420;
+  background: #0e0e12;
   border: 1px solid var(--line);
   border-radius: 7px;
   transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
@@ -699,7 +693,7 @@ button {
   padding: 8px;
   border: 1px solid rgba(59, 130, 246, 0.32);
   border-radius: 9px;
-  background: rgba(8, 17, 29, 0.98);
+  background: rgba(0, 0, 0, 0.98);
   box-shadow: 0 20px 55px rgba(0, 0, 0, 0.38), 0 0 24px rgba(59, 130, 246, 0.14);
 }
 
@@ -787,7 +781,7 @@ button {
   width: 248px;
   height: 45px;
   color: #f4f7fb;
-  background: #0b1420;
+  background: #0e0e12;
   border: 1px solid var(--line);
   border-radius: 7px;
   font-size: 14px;
@@ -809,7 +803,7 @@ button {
   width: 45px;
   height: 45px;
   color: #b8c5d6;
-  background: #0b1420;
+  background: #0e0e12;
   border: 1px solid var(--line);
   border-radius: 7px;
   transition: border-color 160ms ease, box-shadow 160ms ease;
@@ -838,7 +832,7 @@ button {
   height: 45px;
   padding: 6px 8px;
   color: #f5f7fb;
-  background: #0b1420;
+  background: #0e0e12;
   border: 1px solid var(--line);
   border-radius: 7px;
   text-align: left;
@@ -864,7 +858,7 @@ button {
   height: 10px;
   border-radius: 50%;
   background: var(--green);
-  border: 1px solid #0b1420;
+  border: 1px solid #0e0e12;
 }
 
 .profile-btn strong {
@@ -899,7 +893,7 @@ button {
   height: 104px;
   padding: 17px 18px;
   overflow: hidden;
-  background: linear-gradient(180deg, #0d1723, #0c151f);
+  background: linear-gradient(180deg, #0e0e12, #0a0a0c);
   border: 1px solid var(--line);
   border-radius: 7px;
 }
@@ -909,7 +903,7 @@ button {
 }
 
 .market-tabs .active:hover {
-  background: #223149;
+  background: #26262d;
 }
 
 .kpi-card p {
@@ -1010,7 +1004,7 @@ button {
   width: 1000px;
   height: 417px;
   overflow: hidden;
-  background: #0c1621;
+  background: #0b0b0e;
   border: 1px solid var(--line);
   border-radius: 7px;
 }
@@ -1034,7 +1028,7 @@ button {
   gap: 16px;
   color: #a4afbf;
   border-right: 1px solid var(--line);
-  background: #0b1520;
+  background: #0b0b0e;
   z-index: 2;
 }
 
@@ -1098,7 +1092,7 @@ button {
   width: 34px;
   height: 29px;
   color: #fff;
-  background: #1a2638;
+  background: #1c1c22;
   border-radius: 7px;
 }
 
@@ -1184,7 +1178,7 @@ button {
   width: 24px;
   height: 23px;
   color: #aab5c4;
-  background: #101d2b;
+  background: #121216;
   border: 1px solid var(--line);
   border-radius: 5px;
 }
@@ -1214,7 +1208,7 @@ button {
   padding: 14px 18px;
   border: 1px solid rgba(148, 163, 184, 0.16);
   border-radius: 8px;
-  background: rgba(8, 17, 29, 0.86);
+  background: rgba(0, 0, 0, 0.86);
   text-align: center;
   backdrop-filter: blur(10px);
 }
@@ -1231,7 +1225,7 @@ button {
 }
 
 .grid-line {
-  stroke: rgba(42, 57, 76, 0.72);
+  stroke: rgba(46, 46, 54, 0.72);
   stroke-width: 1;
 }
 
@@ -1298,7 +1292,7 @@ button {
   width: 34px;
   height: 34px;
   color: #fff;
-  background: #172337;
+  background: #1a1a20;
   border-radius: 50%;
   font-weight: 900;
 }
@@ -1322,7 +1316,7 @@ button {
   height: 716px;
   overflow: hidden;
   padding: 18px;
-  background: linear-gradient(180deg, #0d1723, #0c151f);
+  background: linear-gradient(180deg, #0e0e12, #0a0a0c);
   border: 1px solid var(--line);
   border-radius: 7px;
 }
@@ -1332,7 +1326,7 @@ button {
   align-items: flex-start;
   justify-content: space-between;
   min-height: 80px;
-  border-bottom: 1px solid rgba(29, 42, 58, 0.74);
+  border-bottom: 1px solid rgba(48, 48, 56, 0.74);
 }
 
 .portfolio-panel-main .section-header {
@@ -1394,7 +1388,7 @@ button {
   padding: 18px;
   border: 1px solid rgba(148, 163, 184, 0.14);
   border-radius: 8px;
-  background: rgba(8, 17, 29, 0.74);
+  background: rgba(0, 0, 0, 0.74);
   color: #d8e2ef;
   text-align: center;
   transform: translate(-50%, -42%);
@@ -1446,7 +1440,7 @@ button {
 .orders-table tbody tr:hover {
   border-color: rgba(96, 165, 250, 0.27);
   background: rgba(59, 130, 246, 0.065);
-  box-shadow: 0 12px 28px rgba(8, 17, 29, 0.24);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.24);
 }
 
 .market-symbol-card,
@@ -1674,7 +1668,7 @@ button {
   padding: 18px;
   border: 1px solid rgba(96, 165, 250, 0.24);
   border-radius: 9px;
-  background: rgba(8, 17, 29, 0.96);
+  background: rgba(0, 0, 0, 0.96);
   box-shadow: 0 28px 80px rgba(0, 0, 0, 0.45), 0 0 24px rgba(59, 130, 246, 0.12);
   backdrop-filter: blur(14px);
 }
@@ -1799,7 +1793,7 @@ button {
   max-height: 590px;
   margin-top: 18px;
   overflow: auto;
-  border: 1px solid rgba(29, 42, 58, 0.78);
+  border: 1px solid rgba(48, 48, 56, 0.78);
   border-radius: 7px;
 }
 
@@ -1813,14 +1807,14 @@ button {
 .orders-table td {
   height: 42px;
   padding: 0 10px;
-  border-bottom: 1px solid rgba(29, 42, 58, 0.68);
+  border-bottom: 1px solid rgba(48, 48, 56, 0.68);
   text-align: left;
   white-space: nowrap;
 }
 
 .orders-table th {
   color: #9ba8ba;
-  background: rgba(8, 17, 29, 0.62);
+  background: rgba(0, 0, 0, 0.62);
   font-weight: 700;
 }
 
@@ -1884,7 +1878,7 @@ button {
 
 .rail-panel,
 .bottom-panel {
-  background: linear-gradient(180deg, #0d1723, #0c151f);
+  background: linear-gradient(180deg, #0e0e12, #0a0a0c);
   border: 1px solid var(--line);
   border-radius: 7px;
 }
@@ -1934,7 +1928,7 @@ button {
 }
 .watch-row {
   height: 28px;
-  border-top: 1px solid rgba(29, 42, 58, 0.7);
+  border-top: 1px solid rgba(48, 48, 56, 0.7);
   font-size: 12px;
 }
 
@@ -2003,7 +1997,7 @@ button.watch-row:hover {
   width: 68px;
   height: 68px;
   border-radius: 50%;
-  background: #0d1723;
+  background: #0e0e12;
 }
 .donut span {
   position: relative;
@@ -2063,7 +2057,7 @@ button.watch-row:hover {
   padding: 0 13px;
   border: 1px solid var(--line);
   border-radius: 7px;
-  background: #0c1621;
+  background: #0b0b0e;
 }
 .system-grid svg { color: #3b82f6; }
 .system-card--warning svg,
@@ -2146,7 +2140,7 @@ button.watch-row:hover {
 .trades-panel td {
   height: 30px;
   color: #dce4ee;
-  border-top: 1px solid rgba(29, 42, 58, 0.55);
+  border-top: 1px solid rgba(48, 48, 56, 0.55);
 }
 .pill {
   display: inline-grid;
@@ -2280,7 +2274,7 @@ button.watch-row:hover {
   width: 78px;
   height: 78px;
   border-radius: 50%;
-  background: #0d1723;
+  background: #0e0e12;
 }
 
 .portfolio-ring span {
@@ -2316,7 +2310,7 @@ button.watch-row:hover {
   justify-content: space-between;
   margin: 0;
   color: #c3ccda;
-  border-bottom: 1px solid rgba(29, 42, 58, 0.75);
+  border-bottom: 1px solid rgba(48, 48, 56, 0.75);
   font-size: 12px;
 }
 
@@ -2363,7 +2357,7 @@ button.watch-row:hover {
   height: 100%;
   padding: 24px;
   border-left: 1px solid rgba(59, 130, 246, 0.28);
-  background: linear-gradient(180deg, #0d1723, #08111d);
+  background: linear-gradient(180deg, #0e0e12, #070709);
   box-shadow: -24px 0 60px rgba(0, 0, 0, 0.42);
 }
 
@@ -2445,9 +2439,7 @@ button.watch-row:hover {
   min-height: 100vh;
   overflow: auto;
   padding: 28px;
-  background:
-    radial-gradient(circle at 28% 0%, rgba(59, 130, 246, 0.18), transparent 32%),
-    var(--bg);
+  background: var(--bg);
   color: var(--text);
 }
 
@@ -2471,7 +2463,7 @@ button.watch-row:hover {
   border: 1px solid var(--line);
   border-radius: 7px;
   color: #cbd5e1;
-  background: rgba(8, 17, 29, 0.78);
+  background: rgba(0, 0, 0, 0.78);
   text-decoration: none;
 }
 
@@ -2482,7 +2474,7 @@ button.watch-row:hover {
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: linear-gradient(180deg, #0d1723, #0c151f);
+  background: linear-gradient(180deg, #0e0e12, #0a0a0c);
 }
 
 .premium-table-panel table {
@@ -2495,7 +2487,7 @@ button.watch-row:hover {
 .premium-table-panel td {
   height: 44px;
   padding: 0 14px;
-  border-bottom: 1px solid rgba(29, 42, 58, 0.72);
+  border-bottom: 1px solid rgba(48, 48, 56, 0.72);
   text-align: left;
 }
 
@@ -2615,9 +2607,7 @@ body {
   align-items: stretch;
   width: 100%;
   height: 100%;
-  background:
-    radial-gradient(circle at 46% 2%, rgba(33, 150, 243, 0.055), transparent 32%),
-    var(--bg);
+  background: var(--bg);
 }
 
 /* ---- Sidebar ---- */
@@ -2781,20 +2771,27 @@ body {
 }
 
 /* ---- Right rail ---- */
+/* La right-rail è larga ESATTAMENTE come una colonna della KPI grid (360px):
+   area utile 1488px / 4 colonne con gap 16px = 360px. Così il suo bordo
+   sinistro cade sotto la 4ª KPI e la chart card (flex) occupa le prime 3.
+   Gap 16px = identico a kpi-grid / content-row / content-left → griglia
+   modulare, niente spaziature "a occhio". */
 .content-row > .right-rail {
   position: relative;
   left: auto;
   top: auto;
-  flex: 0 0 380px;
-  width: 380px;
+  flex: 0 0 360px;
+  width: 360px;
   height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
 }
 
+/* 278 + 188 + (System Status flex) + 2×16 gap = 720 (altezza content-row):
+   con il gap a 16px questo tiene System Status alla sua altezza naturale. */
 .content-row > .right-rail .watch-panel {
-  flex: 0 0 286px;
+  flex: 0 0 278px;
 }
 
 .content-row > .right-rail .allocation-panel {
@@ -2879,3 +2876,54 @@ body {
 }
 .tb-card .tb-value--stale { color: #f4c77a; }
 .tb-card--stale { box-shadow: inset 3px 0 0 0 rgba(245, 158, 11, 0.6); }
+
+/* ==========================================================================
+   OPEN POSITIONS CARD (interattiva)
+   Seconda card con dati reali IBKR (read-only): totale posizioni + split
+   long/short. Stesso linguaggio visivo della Total Balance — niente freccia
+   "↑", ma pallino di stato + testo. Riusa .tb-dot per il pallino.
+   ========================================================================== */
+.op-card > .op-detail::before { content: ""; }
+.op-card .op-detail {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 3px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.op-card .op-detail--ok { color: var(--green); }
+.op-card .op-detail--warn { color: #f59e0b; }
+.op-card .op-value--muted { color: #94a3b8; font-size: 22px; }
+/* split long/short: le due quantità restano leggibili e neutre nel sottotesto */
+.op-card .op-split b { color: #d9e2ef; font-weight: 700; }
+.op-card .op-split-sep { color: var(--muted-2); margin: 0 2px; }
+
+/* ==========================================================================
+   PREMIUM BLACK — rifinitura superfici
+   Sfondo #000 puro: le card non galleggiano nel vuoto ma emergono con un
+   bordo neutro sottile (--line), un micro-highlight in alto (effetto vetro)
+   e un'ombra morbida per dare profondità. Lo stato :hover (definito sopra,
+   maggiore specificità) sovrascrive l'ombra con il glow blu d'accento.
+   ========================================================================== */
+.kpi-card,
+.chart-panel,
+.section-panel,
+.rail-panel,
+.bottom-panel,
+.premium-table-panel,
+.logs-panel,
+.detail-drawer {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.045),
+    0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+/* superfici interne (input, pill, tab, top-bar): bordo neutro un filo più
+   marcato così restano leggibili sul fondo nero senza tinta blu */
+.search-box,
+.date-btn,
+.top-icon,
+.profile-btn {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
