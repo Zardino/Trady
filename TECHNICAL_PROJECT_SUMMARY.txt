@@ -114,7 +114,6 @@ FULL_DATASET/
 FULL_MODEL/
 - Output root for the hybrid signal engine (regressor + optional top-20 classifier).
 - Contains config/, logs/, models/, predictions/, reports/, signals/.
-- Used by scripts/model_run_all.py and scripts/model_training_dashboard.py.
 - Active enough to matter operationally, but likely no longer the most mature production path.
 
 FULL_MODEL_CLASSIFIER/
@@ -275,7 +274,6 @@ Pipeline B - FULL_MODEL hybrid signal engine
 - Goal: train regressor + binary classifier, evaluate, generate forward signals, run model health checks.
 - Main output: FULL_MODEL/.
 - Main runner: scripts/model_run_all.py.
-- Exposed via training dashboard: scripts/model_training_dashboard.py.
 
 Pipeline C - FULL_MODEL_CLASSIFIER pure classifier engine
 - Goal: alternative signal engine focusing on classification probability for top-20% targets.
@@ -445,9 +443,6 @@ Legend for "estimated status"
 | scripts/05_download_earnings_dates.py | fetch earnings dates per ticker | yfinance, universe | FULL_DATASET/raw/earnings | full_data_utils | yfinance, lxml | runner phase | Active |
 | scripts/06_download_sec_companyfacts.py | fetch SEC submissions/companyfacts | SEC_USER_AGENT, universe | FULL_DATASET/raw/sec/* | full_data_utils | requests | runner phase | Active |
 | scripts/07_build_market_breadth.py | compute breadth metrics locally | FULL_DATASET/raw/equities/*/history.parquet | FULL_DATASET/raw/breadth/market_breadth_daily.parquet | full_data_utils | pandas | runner phase | Active |
-| scripts/08_download_dashboard.py | Rich terminal dashboard for data download progress | manifests/logs | live terminal dashboard | download_utils | rich, pandas | standalone or orchestration helper | Dashboard |
-| scripts/08_streamlit_download_dashboard.py | Streamlit version of download dashboard | manifests/logs | browser UI | download_utils | streamlit, pandas | standalone | Dashboard |
-| scripts/09_download_all_missing_data.py | orchestrates data-download phases + optional dashboard thread | .env, config, all phase scripts | FULL_DATASET raw files + logs | download_utils | subprocess, rich | manual runner | Active |
 | scripts/10_validate_additional_data.py | validates raw/additional data consistency | FULL_DATASET files, manifest | FULL_DATASET/reports/additional_data_validation_* | download_utils | pandas | manual / after download | Active |
 | scripts/full_run_all.py | full dataset builder runner (16 phases) | .env, config/full_data_config.json | FULL_DATASET/* | full_data_utils | rich, pandas | main runner | Active |
 | scripts/full_00_prepare_full_dataset.py | ensures dirs/config preconditions | config/full_data_config.json | FULL_DATASET skeleton | full_data_utils | stdlib | runner phase | Active |
@@ -471,12 +466,10 @@ Legend for "estimated status"
 
 | File | Role | Inputs | Outputs | Internal deps | External deps | Execution style | Estimated status |
 | scripts/model_signal_builder.py | shared utility layer for FULL_MODEL | FULL_DATASET, FULL_MODEL config | helpers only | none | pandas, numpy, scipy, sklearn | imported | Active utility |
-| scripts/model_run_all.py | orchestrates train/eval/forward/health | FULL_DATASET ml_ready, FULL_MODEL config | FULL_MODEL/* | model_signal_builder | subprocess | manual or dashboard | Active |
 | scripts/model_00_train_signal_engine.py | trains regressor + optional classifier | train/validation splits, training_config, signal_config | models, validation_predictions, training report, feature importances | model_signal_builder | catboost, pandas, numpy | runner phase | Active |
 | scripts/model_01_evaluate_signal_engine.py | runs test inference and evaluation | trained models, test split | test_predictions, test_metrics, topk_test_analysis, test_summary | model_signal_builder | catboost | runner phase | Active |
 | scripts/model_02_generate_forward_signals.py | runs forward inference and latest signal extraction | trained models, forward split | forward_predictions, signal_history, latest_signals, forward_signal_summary | model_signal_builder | catboost | runner phase | Active |
 | scripts/model_03_model_health_check.py | checks completeness/leakage/basic signal sanity | FULL_MODEL outputs | model_health_report.md, model_health_status.json | model_signal_builder | pandas | runner phase | Active |
-| scripts/model_training_dashboard.py | Streamlit control/monitor UI for FULL_MODEL runner | FULL_MODEL logs/reports/signals/state; model_run_all.py | live UI + dashboard_state.json + pid files | model_signal_builder | streamlit, pandas | standalone dashboard | Dashboard |
 
 Interpretation
 - FULL_MODEL is operationally complete and dashboard-controlled.
@@ -521,7 +514,6 @@ Interpretation
 | scripts/serious_04_backtest_engine.py | plain strategy backtests on champion signals | champion_test_predictions, backtest_config, FULL_DATASET test prices | per-strategy backtests + backtest_summary.csv | serious_model_utils | pandas, numpy | runner phase | Active |
 | scripts/serious_05_compare_backtests.py | compare strategy backtests | backtest_summary.csv | backtest_report.md | serious_model_utils | pandas | runner phase | Active |
 | scripts/serious_06_paper_trading_readiness.py | readiness gate from champion + best strategy | champion metadata, backtest summary, latest signals, readiness config | readiness report and status JSON | serious_model_utils | pandas | runner phase | Active |
-| scripts/serious_model_dashboard.py | Streamlit dashboard for serious model state | SERIOUS_MODEL reports/signals/backtests | browser UI | streamlit, pandas | standalone | Dashboard |
 
 7.6 SERIOUS_RISK_MANAGED layer
 
@@ -532,7 +524,6 @@ Interpretation
 | scripts/risk_01_backtest_risk_managed_strategies.py | backtests first-gen risk strategies | champion test predictions + risk_strategy_config | risk-managed backtests + new_only summary | risk_model_utils | pandas, numpy | runner phase | Active |
 | scripts/risk_02_compare_risk_strategies.py | compare original versus risk-managed strategy families | SERIOUS_MODEL + SERIOUS_RISK_MANAGED summaries | risk_strategy_summary.csv + report | risk_model_utils | pandas | runner phase | Active |
 | scripts/risk_03_paper_trading_readiness_v2.py | readiness v2 based on best risk-managed strategy | risk strategy summary + latest signals | readiness_v2.md/json | risk_model_utils | pandas | runner phase | Active |
-| scripts/risk_dashboard.py | Streamlit dashboard for risk-managed layer | SERIOUS_RISK_MANAGED + latest serious signals | browser UI | streamlit, pandas | standalone | Dashboard |
 
 7.7 SERIOUS_RISK_PHASE3 layer
 
@@ -541,7 +532,6 @@ Interpretation
 | scripts/risk_04_regime_filtered_strategies.py | backtests regime-aware low-turnover variants | champion_test_predictions + FULL_DATASET prices + regime config | per-strategy backtests + new_only summary + input audit | internal logic | pandas, numpy | runner phase | Active |
 | scripts/risk_05_compare_regime_strategies.py | compare phase3 strategies with previous family | phase3 summary + risk v2 summary | regime_strategy_summary.csv, regime_champion.json | pandas | pandas | runner phase | Active |
 | scripts/risk_06_readiness_v3.py | stricter readiness gate | phase3 summary + config + latest_signals | paper_trading_readiness_v3.md/json | pandas | pandas | runner phase | Active |
-| scripts/risk_phase3_dashboard.py | Streamlit dashboard for Phase 3 | phase3 reports/backtests | browser UI | streamlit, pandas | standalone | Dashboard |
 
 7.8 SERIOUS_RISK_PHASE4 final governance layer
 
@@ -553,7 +543,6 @@ Interpretation
 | scripts/risk_09_slippage_commissions_stress.py | cost scenario stress test | champion equity/trades + cost_scenarios | cost_stress_metrics, equity curves | risk_phase4_utils | pandas | runner phase | Active |
 | scripts/risk_10_survivorship_bias_report.py | checks whether historical membership/delisted data exist | entire repo + FULL_DATASET universe | survivorship_bias_audit.json, findings table, report | risk_phase4_utils | pandas | runner phase | Active |
 | scripts/risk_11_go_no_go_paper_trading.py | final decision logic | anti-leakage + walkforward + cost stress + survivorship | go_no_go_decision.json, summary table, final report | risk_phase4_utils | pandas | runner phase | Active |
-| scripts/risk_phase4_dashboard.py | Streamlit dashboard for final validation | phase4 audit/tables/reports/charts | browser UI | streamlit, pandas | standalone | Dashboard |
 
 7.9 Test harness and support utilities
 
@@ -578,7 +567,6 @@ Most likely current primary path
 
 Still active operational path, but likely not ultimate production decision path
 - FULL_MODEL
-- model_training_dashboard.py
 
 Still relevant as formal baseline
 - FULL_MODEL_CLASSIFIER
@@ -1181,97 +1169,6 @@ Key final outputs
 - tables/phase4_run_summary.csv
 
 ====================================================================
-14. Dashboard Analysis
-====================================================================
-
-All dashboards are Streamlit except the Rich terminal download dashboard.
-
-14.1 Download dashboards
-
-scripts/08_download_dashboard.py
-- Framework: Rich terminal dashboard.
-- Reads manifests and latest log files.
-- Refresh model: polling loop.
-- Use: live progress in terminal during data download.
-- Security risk: low; local terminal only.
-
-scripts/08_streamlit_download_dashboard.py
-- Framework: Streamlit.
-- Reads manifest and logs.
-- Shows totals, success/skipped/failed metrics, category bar chart, failed rows, manifest tail, log tail.
-- Refresh behavior: static page; no websocket; relies on page reload.
-- Risk if exposed online: low-medium, because operational file paths and errors become visible.
-
-14.2 FULL_MODEL training dashboard
-
-scripts/model_training_dashboard.py
-- Framework: Streamlit.
-- Purpose: operational control for FULL_MODEL runner.
-- Capabilities:
-  - select mode smoke/fast/full;
-  - start smoke or selected mode;
-  - stop process by PID;
-  - live log tail selection;
-  - metrics display;
-  - top 20 BUY table;
-  - health report display;
-  - state persistence via FULL_MODEL/dashboard_state.json;
-  - optional auto-refresh.
-- Reads:
-  - FULL_MODEL/logs/*.log
-  - FULL_MODEL/models/<mode>/*.json
-  - FULL_MODEL/reports/<mode>/*.csv/.md
-  - FULL_MODEL/signals/<mode>/latest_signals.csv
-- Refresh model: polling via auto-refresh rerun.
-- Security risk if exposed online:
-  - ability to start/stop local processes;
-  - visibility into logs, PIDs and local file structure.
-- This should not be exposed publicly without network protection/authentication.
-
-14.3 SERIOUS_MODEL dashboard
-
-scripts/serious_model_dashboard.py
-- Framework: Streamlit.
-- Shows champion report, latest signals, backtests, readiness report.
-- Has a button to regenerate latest signals via subprocess.
-- Reads static files from SERIOUS_MODEL and launches local process.
-- Refresh model: page reload; not websocket.
-- Security concern: can trigger a local subprocess.
-
-14.4 SERIOUS_RISK_MANAGED dashboard
-
-scripts/risk_dashboard.py
-- Framework: Streamlit.
-- Shows risk strategy comparison, selected strategy equity and drawdown, trade table, latest serious signals, readiness v2.
-- Reads static CSV/MD outputs.
-- Refresh model: static reload.
-- Security risk: mainly read-only exposure of backtest/trade info.
-
-14.5 SERIOUS_RISK_PHASE3 dashboard
-
-scripts/risk_phase3_dashboard.py
-- Framework: Streamlit.
-- Shows phase3 champion banner, full comparison, per-strategy equity/drawdown/exposure charts, trade table, readiness v3.
-- Reads static CSV/MD outputs.
-- Refresh model: static reload.
-
-14.6 SERIOUS_RISK_PHASE4 dashboard
-
-scripts/risk_phase4_dashboard.py
-- Framework: Streamlit.
-- Shows executive decision summary, anti-leakage table, negative controls, walk-forward tables/charts, cost stress, survivorship report, final report.
-- Reads static CSV/JSON/PNG/MD outputs from SERIOUS_RISK_PHASE4.
-- Refresh model: static reload.
-- This is the clearest audit UI in the repo.
-
-VPS / phone / desktop readiness observations
-- Streamlit dashboards can run on VPS using --server.address 0.0.0.0 and reverse proxy/Tailscale/SSH forwarding.
-- No auth layer is implemented.
-- No dedicated mobile layout work is visible.
-- No websocket or background task manager is visible; dashboards mostly read files and rerun.
-- Exposing them publicly would leak operational details and potentially allow process execution in dashboards that spawn subprocesses.
-
-====================================================================
 15. Command Inference and Operational Entry Points
 ====================================================================
 
@@ -1311,14 +1208,6 @@ Risk layers
 - python scripts/risk_phase3_run_all.py
 - python scripts/risk_phase4_run_all.py
 
-Dashboards
-- python scripts/08_download_dashboard.py
-- streamlit run scripts/08_streamlit_download_dashboard.py
-- streamlit run scripts/model_training_dashboard.py
-- streamlit run scripts/serious_model_dashboard.py
-- streamlit run scripts/risk_dashboard.py
-- streamlit run scripts/risk_phase3_dashboard.py
-- streamlit run scripts/risk_phase4_dashboard.py
 
 Verification / tests
 - There is no formal pytest/unittest suite visible in root.
@@ -1419,8 +1308,5 @@ If the next task is about backtest trustworthiness
 - Then scripts/risk_07_anti_leakage_audit.py and scripts/risk_11_go_no_go_paper_trading.py
 
 If the next task is about operational UI
-- FULL_MODEL control UI: scripts/model_training_dashboard.py
-- Production summary UI: scripts/serious_model_dashboard.py
-- Final governance UI: scripts/risk_phase4_dashboard.py
 
 End of report.
