@@ -1,0 +1,20 @@
+{
+  "start_date": "2000-01-01",
+  "end_date": "auto_today",
+  "test_tickers": ["AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "JPM", "XOM", "UNH", "TSLA"],
+  "benchmark_symbols": ["SPY", "QQQ", "IWM", "DIA"],
+  "index_symbols": ["^GSPC", "^IXIC", "^DJI", "^RUT"],
+  "volatility_symbols": ["^VIX", "^VXN", "^VVIX"],
+  "bond_symbols": ["TLT", "IEF", "SHY", "HYG", "LQD"],
+  "commodity_symbols": ["GLD", "SLV", "USO", "DBC"],
+  "sector_etfs": ["XLK", "XLF", "XLV", "XLY", "XLI", "XLE", "XLP", "XLU", "XLB", "XLRE", "XLC"],
+  "fred_series": ["FEDFUNDS", "DGS1", "DGS2", "DGS5", "DGS10", "DGS30", "T10Y2Y", "T10Y3M", "CPIAUCSL", "CPILFESL", "PCEPI", "PCEPILFE", "UNRATE", "PAYEMS", "INDPRO", "RSAFS", "UMCSENT", "BAA10Y", "BAMLC0A0CM", "NFCI"],
+  "rate_limit": {
+    "min_sleep_seconds": 1.0,
+    "max_sleep_seconds": 5.0,
+    "jitter_seconds": 1.5,
+    "max_retries": 5,
+    "backoff_multiplier": 2.0,
+    "cooldown_after_errors": 60
+  }
+}

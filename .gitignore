@@ -1,0 +1,98 @@
+.env
+.env.*
+*.env
+
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+.venv/
+venv/
+env/
+
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+.DS_Store
+
+logs/
+*.log
+
+tmp/
+temp/
+.cache/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+.vscode/
+.codex/
+.agents/
+
+# Build artifacts
+dist/
+build/
+
+# Local databases
+*.sqlite
+*.sqlite3
+*.db
+
+# Model artifacts
+*.pkl
+*.joblib
+*.cbm
+*.pth
+*.pt
+*.onnx
+
+# Archives
+*.zip
+*.tar
+*.gz
+*.7z
+*.rar
+
+# Project heavy data and generated outputs
+FULL_DATASET/
+AZIONI/
+DATI_AGGIUNTIVI/
+data_inventory/
+TEST_10_TICKER/
+_BACKUP_TEST_10_TICKER/
+
+# Model and risk outputs
+FULL_MODEL/
+FULL_MODEL_CLASSIFIER/
+FULL_MODEL_EXPERIMENTS/
+SERIOUS_MODEL/
+SERIOUS_RISK_MANAGED/
+SERIOUS_RISK_PHASE3/
+SERIOUS_RISK_PHASE4/
+SERIOUS_RISK_PHASE5/
+SERIOUS_RISK_PHASE5_1/
+SERIOUS_RISK_PHASE5_2/
+SERIOUS_RISK_PHASE6/
+SERIOUS_RISK_PHASE6B_FREE_PIT/
+
+# Generic optional output folders
+data/
+datasets/
+models/
+outputs/
+reports/
+charts/
+backtests/
+artifacts/
+
+# Additional exclusions for dashboard baseline (data/output safety)
+*.parquet
+FULL_DATA/
+FULL_*/
+
+# Accidental artifacts (not project source)
+=5.0.0
+.runmark

@@ -1,0 +1,1426 @@
+PaperBot - Technical Project Summary
+Generated on 2026-05-28
+Analysis mode: read-only repository audit
+
+====================================================================
+1. Executive Summary
+====================================================================
+
+Project name
+- The repository is consistently branded as "PaperBot" in README, dashboards, logs and script titles.
+
+General purpose
+- The project is a multi-stage Python system for:
+  - collecting market, macro, earnings, SEC and breadth data;
+  - building a machine-learning-ready equity dataset;
+  - training multiple signal-generation model families;
+  - converting model outputs into ranked BUY/HOLD/SELL signals;
+  - backtesting several strategy layers;
+  - adding progressively stricter risk management and robustness validation;
+  - deciding GO / NO-GO readiness for realistic paper trading.
+- There is no live broker integration in the code reviewed.
+- There is no order execution engine in the code reviewed.
+- "Paper trading readiness" means validation / gating, not live paper-order routing.
+
+Main languages and stack
+- Primary language: Python.
+- Main libraries: pandas, pyarrow, yfinance, requests, rich, lxml, catboost, scikit-learn, scipy, streamlit, plotly.
+- UI frameworks present:
+  - Streamlit dashboards;
+  - Rich terminal dashboard for download monitoring.
+
+Packaging / runtime
+- Dependency management is simple: requirements.txt + .env.
+- Not present in repo root:
+  - pyproject.toml
+  - package.json
+  - environment.yml
+  - Dockerfile
+  - docker-compose.yml
+- This is a script-driven repository, not a packaged Python application.
+
+High-level architectural reading
+- The repo has clearly evolved in stages.
+- There are multiple parallel model/output families:
+  - FULL_MODEL: regression + classifier hybrid signal engine.
+  - FULL_MODEL_CLASSIFIER: pure classifier signal engine.
+  - FULL_MODEL_EXPERIMENTS: experimental baselines and ranking variants.
+  - SERIOUS_MODEL: more opinionated "production" candidate/champion pipeline.
+  - SERIOUS_RISK_MANAGED: first risk-managed strategy layer.
+  - SERIOUS_RISK_PHASE3: regime-aware / turnover-aware refined strategies.
+  - SERIOUS_RISK_PHASE4: anti-leakage, robustness, cost stress, survivorship audit and final GO/NO-GO gate.
+- The most mature / active production path appears to be:
+  FULL_DATASET -> SERIOUS_MODEL -> SERIOUS_RISK_MANAGED -> SERIOUS_RISK_PHASE3 -> SERIOUS_RISK_PHASE4.
+- FULL_MODEL and FULL_MODEL_CLASSIFIER still matter because:
+  - FULL_MODEL powers the Streamlit training dashboard.
+  - FULL_MODEL_CLASSIFIER is used as an explicit baseline in champion selection.
+
+Important ambiguity
+- README still describes the project as a data pipeline that does not train models or run backtests.
+- The codebase now absolutely includes training, backtesting, risk comparison and readiness stages.
+- Therefore README is partially outdated relative to the full repository scope.
+
+====================================================================
+2. Top-Level Structure
+====================================================================
+
+Synthetic tree of the current root
+
+PAPERBOT/
+  .env
+  requirements.txt
+  README.md
+  download_all_tickers_to_parquet.py
+  AZIONI/
+  DATI_AGGIUNTIVI/
+  FULL_DATASET/
+  FULL_MODEL/
+  FULL_MODEL_CLASSIFIER/
+  FULL_MODEL_EXPERIMENTS/
+  SERIOUS_MODEL/
+  SERIOUS_RISK_MANAGED/
+  SERIOUS_RISK_PHASE3/
+  SERIOUS_RISK_PHASE4/
+  TEST_10_TICKER/
+  _BACKUP_TEST_10_TICKER/
+  config/
+  data_inventory/
+  scripts/
+  TECHNICAL_PROJECT_SUMMARY.txt
+
+Important root directories and their role
+
+AZIONI/
+- Per-ticker raw data store.
+- Contains one folder per ticker (for example AAPL-like layout, but here actual S&P500 folders such as A/, ABBV/, NVDA/, etc.).
+- Used by the earlier download tooling and auxiliary data collection.
+- Contains artifacts like history.parquet, info.parquet, dividends, splits, statements, recommendations, news depending on what was fetched.
+- Also contains _download_stats.json and _download_summary.parquet.
+- This is a raw/source-level data lake, not a training-ready dataset.
+
+DATI_AGGIUNTIVI/
+- Additional non-per-ticker data collection area.
+- Contains macro, market context, SEC, sector ETFs, breadth, manifests, logs and reports.
+- Appears tied to the earlier data pipeline described in README.
+- Includes dashboard/ and failed/ folders, suggesting operational monitoring and error tracking.
+- Likely older but still useful input staging area.
+
+FULL_DATASET/
+- Canonical dataset-construction output.
+- Structured into raw/, processed/, targets/, features/, ml_ready/, manifests/, logs/, reports/, universe/.
+- This is the central data substrate consumed by downstream model pipelines.
+- Strong evidence this is an active and foundational directory.
+
+FULL_MODEL/
+- Output root for the hybrid signal engine (regressor + optional top-20 classifier).
+- Contains config/, logs/, models/, predictions/, reports/, signals/.
+- Used by scripts/model_run_all.py and scripts/model_training_dashboard.py.
+- Active enough to matter operationally, but likely no longer the most mature production path.
+
+FULL_MODEL_CLASSIFIER/
+- Output root for a pure classifier signal engine.
+- Contains config/, logs/, models/, predictions/, reports/, signals/.
+- Explicitly used by SERIOUS_MODEL as a validated full baseline in champion selection.
+- Not merely dead legacy: it is still a reference baseline.
+
+FULL_MODEL_EXPERIMENTS/
+- Experimental area for baselines and ranking variants.
+- Contains logs/, models/, predictions/, reports/.
+- Used to diagnose whether the current fast model is robust enough before scaling.
+- Strongly exploratory / research-oriented.
+
+SERIOUS_MODEL/
+- More production-oriented signal pipeline.
+- Contains candidate models, champion model, backtests, signals, reports and readiness outputs.
+- Appears to be the main model layer for later risk phases.
+- Likely the primary active "serious" path.
+
+SERIOUS_RISK_MANAGED/
+- First generation of risk-managed backtest overlays on top of SERIOUS_MODEL signals.
+- Contains backtests/, config/, logs/, reports/.
+- Implements portfolio exposure rules, drawdown guards, sector caps, volatility targeting and low-turnover variants.
+
+SERIOUS_RISK_PHASE3/
+- Second generation of regime-aware / refined risk strategies.
+- Contains backtests/, config/, logs/, reports/.
+- Introduces SPY MA200, SPY MA100/MA200, soft vol target, drawdown throttle, regime cash guard and combined risk variants.
+
+SERIOUS_RISK_PHASE4/
+- Final validation / governance layer.
+- Contains audit/, charts/, config/, logs/, reports/, tables/.
+- Performs anti-leakage audits, negative controls, walk-forward robustness, cost stress, survivorship bias reporting, and final GO/NO-GO decision.
+- This is the strongest "deployment gate" in the repository.
+
+TEST_10_TICKER/
+- Miniature parallel dataset pipeline for 10 test tickers.
+- Mirrors the FULL_DATASET directory structure: raw/, processed/, features/, targets/, ml_ready/, manifests/, logs/, reports/.
+- Used as a regression / smoke harness for data preparation.
+
+_BACKUP_TEST_10_TICKER/
+- Contains timestamped backup folder 20260526_192526.
+- Likely historical backup of test-harness outputs.
+- Should be treated as backup/archive, not active pipeline logic.
+
+config/
+- Root config directory for shared JSON configs.
+- Includes:
+  - backtest_config.json
+  - paper_trading_readiness_config.json
+  - serious_signal_config.json
+  - serious_training_config.json
+  - full_data_config.json
+  - test10_data_config.json
+  - data_sources_config.json
+- These are seed/shared configs; several output roots also contain copied local config files.
+
+data_inventory/
+- Output from scripts/00_audit_existing_data.py.
+- Contains inventory CSVs and data audit summary.
+- Pure output/reporting folder.
+
+scripts/
+- Main application logic.
+- Contains almost all operational entry points.
+- This is the real heart of the project.
+
+Anomalies / noteworthy non-core root items
+- A file named "=5.0.0" exists in root. It looks like an accidental artifact rather than part of the designed project.
+- There are many operational logs in root (.pip_install.log, .venv logs, download logs, etc.) that are environment artifacts, not domain logic.
+
+====================================================================
+3. Dependency and Runtime Files
+====================================================================
+
+requirements.txt
+- Present and authoritative dependency file.
+- Includes:
+  - pandas
+  - pyarrow
+  - yfinance
+  - requests
+  - rich
+  - lxml
+  - catboost
+  - scikit-learn
+  - scipy
+  - streamlit
+  - plotly
+
+.env
+- Present.
+- Based on code and README, expected environment keys include:
+  - FRED_API_KEY
+  - SEC_USER_AGENT
+- The content was not inspected to avoid exposing secrets.
+
+Missing project packaging / containerization files
+- No pyproject.toml
+- No package.json
+- No environment.yml
+- No Dockerfile
+- No docker-compose.yml
+
+Operational implication
+- Installation is assumed to be via:
+  pip install -r requirements.txt
+- Execution is assumed to be direct script invocation.
+
+====================================================================
+4. Directory Classification: Active vs Legacy vs Output
+====================================================================
+
+Likely active / foundational
+- scripts/
+- config/
+- FULL_DATASET/
+- SERIOUS_MODEL/
+- SERIOUS_RISK_MANAGED/
+- SERIOUS_RISK_PHASE3/
+- SERIOUS_RISK_PHASE4/
+- TEST_10_TICKER/
+
+Probably active but not primary production line
+- FULL_MODEL/
+- FULL_MODEL_CLASSIFIER/
+
+Research / exploratory / compare-only
+- FULL_MODEL_EXPERIMENTS/
+
+Raw data / source lakes
+- AZIONI/
+- DATI_AGGIUNTIVI/
+
+Backup / archive / historical snapshot
+- _BACKUP_TEST_10_TICKER/
+
+Environment / tooling artifacts
+- .venv/
+- root .log files
+- __pycache__/
+
+====================================================================
+5. Main Pipelines and Their Intent
+====================================================================
+
+There are not one but several related pipelines.
+
+Pipeline A - Data acquisition / dataset construction
+- Goal: create a machine-learning-ready equity dataset.
+- Main output: FULL_DATASET/.
+- Main runners:
+  - scripts/09_download_all_missing_data.py
+  - scripts/full_run_all.py
+
+Pipeline B - FULL_MODEL hybrid signal engine
+- Goal: train regressor + binary classifier, evaluate, generate forward signals, run model health checks.
+- Main output: FULL_MODEL/.
+- Main runner: scripts/model_run_all.py.
+- Exposed via training dashboard: scripts/model_training_dashboard.py.
+
+Pipeline C - FULL_MODEL_CLASSIFIER pure classifier engine
+- Goal: alternative signal engine focusing on classification probability for top-20% targets.
+- Main output: FULL_MODEL_CLASSIFIER/.
+- Main runner: scripts/classifier_run_all.py.
+
+Pipeline D - FULL_MODEL_EXPERIMENTS research track
+- Goal: compare baselines and ranking variants against current fast model quality.
+- Main output: FULL_MODEL_EXPERIMENTS/.
+- Main runner: scripts/model_exp_run_all.py.
+
+Pipeline E - SERIOUS_MODEL candidate/champion track
+- Goal: train multiple serious candidates, select a champion, generate forward signals, backtest several strategies, assess readiness.
+- Main output: SERIOUS_MODEL/.
+- Main runner: scripts/serious_run_all.py.
+- Likely the most important model pipeline.
+
+Pipeline F - SERIOUS_RISK_MANAGED
+- Goal: apply first-generation risk overlays to champion signals and compare them with previous backtests.
+- Main output: SERIOUS_RISK_MANAGED/.
+- Main runner: scripts/risk_run_all.py.
+
+Pipeline G - SERIOUS_RISK_PHASE3
+- Goal: test regime-aware, low-turnover and combined-risk variants; pick a Phase 3 champion; compute readiness v3.
+- Main output: SERIOUS_RISK_PHASE3/.
+- Main runner: scripts/risk_phase3_run_all.py.
+
+Pipeline H - SERIOUS_RISK_PHASE4
+- Goal: validate that the champion strategy is not a backtest illusion.
+- Methods: anti-leakage audit, negative controls, walk-forward robustness, cost stress, survivorship bias reporting, GO/NO-GO decision.
+- Main output: SERIOUS_RISK_PHASE4/.
+- Main runner: scripts/risk_phase4_run_all.py.
+
+Pipeline I - TEST_10_TICKER harness
+- Goal: run the full data build flow on a small fixed 10-ticker universe.
+- Main runner: scripts/test10_run_all.py.
+- Use: smoke/regression validation of the data layer.
+
+====================================================================
+6. End-to-End Data Flow
+====================================================================
+
+Real project flow reconstructed from code
+
+Raw market and company data
+  -> AZIONI/ and FULL_DATASET/raw/
+  -> FULL_DATASET/processed/
+  -> FULL_DATASET/targets/targets.parquet
+  -> FULL_DATASET/features/feature_dataset.parquet
+  -> FULL_DATASET/features/feature_columns.json
+  -> FULL_DATASET/ml_ready/{train,validation,test,forward}.parquet
+  -> model families (FULL_MODEL / FULL_MODEL_CLASSIFIER / SERIOUS_MODEL)
+  -> predictions
+  -> ranked signals
+  -> latest_signals.csv
+  -> backtests
+  -> risk overlays
+  -> regime filters / combined-risk strategies
+  -> anti-leakage / robustness audits
+  -> GO / NO-GO paper-trading decision
+  -> dashboards / reports
+
+More explicit stage-by-stage interpretation
+
+Stage 1 - Universe and raw data collection
+- Universe fetched from current S&P 500 Wikipedia constituents.
+- Raw equity history and company metadata downloaded from yfinance.
+- Additional context downloaded from yfinance, FRED and SEC.
+- Breadth is computed locally from equities.
+
+Stage 2 - Combined processed datasets
+- Equity histories are concatenated into combined_equity_prices.parquet.
+- Market benchmarks/indices/vol data are concatenated into combined_market_data.parquet.
+- Sector ETF histories become combined_sector_data.parquet.
+- Macro and treasury series become combined_macro_data.parquet.
+
+Stage 3 - Target creation
+- Future returns are created per ticker for 1d, 5d, 10d, 20d horizons.
+- SPY future 5d return is added when available.
+- excess_return_5d = future_return_5d - spy_future_return_5d.
+- Daily cross-sectional rank percentile on excess return is computed.
+- Labels created:
+  - target_top_20pct_5d
+  - target_bottom_20pct_5d
+  - target_buy_hold_sell_5d
+
+Stage 4 - Feature creation
+- Price/volume technicals:
+  - return_5d, 10d, 20d, 50d
+  - daily_return
+  - volatility_20d, volatility_50d
+  - SMA20/SMA50/SMA200 and close_vs_sma metrics
+  - volume_ratio_20 and dollar_volume
+- Market-relative features:
+  - returns versus SPY and QQQ
+  - VIX-derived features
+  - beta proxy vs SPY
+- Sector-relative features:
+  - return_5d_vs_sector
+  - return_20d_vs_sector
+  - sector_vs_spy_20d
+- Macro features via backward as-of join.
+- Breadth features merged by Date.
+- Feature selection at this stage is mostly column filtering by numeric dtype and missingness threshold.
+- Leakage guard blocks columns containing future/target/label in the feature list.
+
+Stage 5 - Time splits
+- Config-defined chronological splits:
+  - train: 2000-01-01 to 2018-12-31
+  - validation: 2019-01-01 to 2021-12-31
+  - test: 2022-01-01 to 2024-12-31
+  - forward: 2025-01-01 to current day
+- Non-forward splits require non-null target_buy_hold_sell_5d.
+
+Stage 6 - Model families
+- FULL_MODEL hybrid:
+  - regressor predicts excess_return_5d;
+  - optional classifier predicts top-20% membership;
+  - both scores are fused into a signal score.
+- FULL_MODEL_CLASSIFIER:
+  - classifier probability drives ranking/signals.
+- SERIOUS_MODEL:
+  - several candidate CatBoost classifiers / ensembles / conservative overlays are trained and compared.
+  - best candidate may or may not beat the validated FULL_MODEL_CLASSIFIER baseline.
+  - champion may therefore come from baseline_full, not necessarily from fresh fast candidates.
+
+Stage 7 - Signal generation
+- Predictions are converted into daily ranked BUY/HOLD/SELL signals.
+- Latest day is extracted into latest_signals.csv for dashboards and downstream use.
+- top-k analysis and signal summaries are written as reports.
+
+Stage 8 - Backtests and risk overlays
+- SERIOUS_MODEL runs plain strategy backtests on champion signals.
+- SERIOUS_RISK_MANAGED applies first-generation risk overlays.
+- SERIOUS_RISK_PHASE3 adds regime/turnover/cash-guard/drawdown-aware variants.
+
+Stage 9 - Final governance
+- SERIOUS_RISK_PHASE4 validates that returns are not obviously leakage-driven, excessively cost-fragile, single-window dependent, or undocumented survivorship artifacts.
+- Final decision categories are:
+  - INVALID_BACKTEST_LEAKAGE_RISK
+  - NO_GO_REQUIRES_FIXES
+  - PAPER_TRADING_ONLY_WITH_WARNINGS
+  - GO_FOR_REALISTIC_PAPER_TRADING
+
+====================================================================
+7. Important Script Inventory
+====================================================================
+
+Legend for "estimated status"
+- Active
+- Probably active
+- Utility
+- Dashboard
+- Output generator
+- Research / experimental
+- Legacy / verify
+- Backup / archive
+
+7.1 Data acquisition and dataset build
+
+| File | Role | Inputs | Outputs | Internal deps | External deps | Execution style | Estimated status |
+| scripts/00_audit_existing_data.py | Inventories all data files and missing-plan | repo data files | data_inventory/*.csv, *.md | download_utils | pandas | manual | Utility |
+| scripts/01_download_market_benchmarks.py | download market benchmarks context | config/full_data_config.json, yfinance | FULL_DATASET/raw/market/... | full_data_utils | yfinance | runner phase | Active |
+| scripts/02_download_sector_etfs.py | download sector ETF histories | config/full_data_config.json | FULL_DATASET/raw/sectors/etfs | full_data_utils | yfinance | runner phase | Active |
+| scripts/03_download_macro_fred.py | download FRED macro series | FRED_API_KEY, config/full_data_config.json | FULL_DATASET/raw/macro/fred | full_data_utils | requests | runner phase | Active |
+| scripts/04_download_treasury_rates.py | build treasury curve dataset | FULL_DATASET/raw/macro/fred | FULL_DATASET/raw/macro/treasury/treasury_yield_curve.parquet | full_data_utils | pandas | runner phase | Active |
+| scripts/05_download_earnings_dates.py | fetch earnings dates per ticker | yfinance, universe | FULL_DATASET/raw/earnings | full_data_utils | yfinance, lxml | runner phase | Active |
+| scripts/06_download_sec_companyfacts.py | fetch SEC submissions/companyfacts | SEC_USER_AGENT, universe | FULL_DATASET/raw/sec/* | full_data_utils | requests | runner phase | Active |
+| scripts/07_build_market_breadth.py | compute breadth metrics locally | FULL_DATASET/raw/equities/*/history.parquet | FULL_DATASET/raw/breadth/market_breadth_daily.parquet | full_data_utils | pandas | runner phase | Active |
+| scripts/08_download_dashboard.py | Rich terminal dashboard for data download progress | manifests/logs | live terminal dashboard | download_utils | rich, pandas | standalone or orchestration helper | Dashboard |
+| scripts/08_streamlit_download_dashboard.py | Streamlit version of download dashboard | manifests/logs | browser UI | download_utils | streamlit, pandas | standalone | Dashboard |
+| scripts/09_download_all_missing_data.py | orchestrates data-download phases + optional dashboard thread | .env, config, all phase scripts | FULL_DATASET raw files + logs | download_utils | subprocess, rich | manual runner | Active |
+| scripts/10_validate_additional_data.py | validates raw/additional data consistency | FULL_DATASET files, manifest | FULL_DATASET/reports/additional_data_validation_* | download_utils | pandas | manual / after download | Active |
+| scripts/full_run_all.py | full dataset builder runner (16 phases) | .env, config/full_data_config.json | FULL_DATASET/* | full_data_utils | rich, pandas | main runner | Active |
+| scripts/full_00_prepare_full_dataset.py | ensures dirs/config preconditions | config/full_data_config.json | FULL_DATASET skeleton | full_data_utils | stdlib | runner phase | Active |
+| scripts/full_01_fetch_universe.py | fetch current S&P500 universe | Wikipedia | FULL_DATASET/universe/sp500_current_constituents.csv | full_data_utils | requests, pandas | runner phase | Active |
+| scripts/full_02_download_equity_data.py | full equity download | universe | FULL_DATASET/raw/equities | full_data_utils | yfinance | runner phase | Active |
+| scripts/full_03_download_market_context.py | market context batch download | config | FULL_DATASET/raw/market | full_data_utils | yfinance | runner phase | Active |
+| scripts/full_04_download_sector_etfs.py | sector ETF batch download | config | FULL_DATASET/raw/sectors/etfs | full_data_utils | yfinance | runner phase | Active |
+| scripts/full_05_download_macro_fred.py | macro FRED batch | FRED_API_KEY | FULL_DATASET/raw/macro/fred | full_data_utils | requests | runner phase | Active |
+| scripts/full_06_build_treasury_curve.py | treasury curve assembler | FRED parquet files | FULL_DATASET/raw/macro/treasury | full_data_utils | pandas | runner phase | Active |
+| scripts/full_07_download_earnings.py | earnings batch | yfinance, universe | FULL_DATASET/raw/earnings | full_data_utils | yfinance, lxml | runner phase | Active |
+| scripts/full_08_download_sec_data.py | SEC batch | SEC_USER_AGENT, universe | FULL_DATASET/raw/sec | full_data_utils | requests | runner phase | Active |
+| scripts/full_09_build_breadth.py | breadth builder | equities histories | FULL_DATASET/raw/breadth | full_data_utils | pandas | runner phase | Active |
+| scripts/full_10_validate_raw_data.py | raw data validator | FULL_DATASET/raw | FULL_DATASET/reports/data_quality_report.csv, source_coverage_report.csv | full_data_utils | pandas | runner phase | Active |
+| scripts/full_11_build_combined_dataset.py | concatenate raw layers into processed layers | FULL_DATASET/raw | combined_equity_prices, combined_market_data, combined_sector_data, combined_macro_data | full_data_utils | pandas, pyarrow | runner phase | Active |
+| scripts/full_12_create_targets.py | create supervised targets | combined_equity_prices + SPY market data | FULL_DATASET/targets/targets.parquet | full_data_utils | pandas | runner phase | Active |
+| scripts/full_13_create_features.py | create feature matrix | processed data + macro + breadth + sector map | FULL_DATASET/features/feature_dataset.parquet + feature_columns.json | full_data_utils | pandas, numpy | runner phase | Active |
+| scripts/full_14_create_time_splits.py | make train/validation/test/forward parquet splits | features + targets + config splits | FULL_DATASET/ml_ready/*.parquet | full_data_utils | pandas | runner phase | Active |
+| scripts/full_15_final_health_check.py | final data-layer health audit | FULL_DATASET core outputs | FULL_DATASET/reports/final_full_summary.md | full_data_utils | pandas | runner phase | Active |
+
+7.2 FULL_MODEL hybrid signal engine
+
+| File | Role | Inputs | Outputs | Internal deps | External deps | Execution style | Estimated status |
+| scripts/model_signal_builder.py | shared utility layer for FULL_MODEL | FULL_DATASET, FULL_MODEL config | helpers only | none | pandas, numpy, scipy, sklearn | imported | Active utility |
+| scripts/model_run_all.py | orchestrates train/eval/forward/health | FULL_DATASET ml_ready, FULL_MODEL config | FULL_MODEL/* | model_signal_builder | subprocess | manual or dashboard | Active |
+| scripts/model_00_train_signal_engine.py | trains regressor + optional classifier | train/validation splits, training_config, signal_config | models, validation_predictions, training report, feature importances | model_signal_builder | catboost, pandas, numpy | runner phase | Active |
+| scripts/model_01_evaluate_signal_engine.py | runs test inference and evaluation | trained models, test split | test_predictions, test_metrics, topk_test_analysis, test_summary | model_signal_builder | catboost | runner phase | Active |
+| scripts/model_02_generate_forward_signals.py | runs forward inference and latest signal extraction | trained models, forward split | forward_predictions, signal_history, latest_signals, forward_signal_summary | model_signal_builder | catboost | runner phase | Active |
+| scripts/model_03_model_health_check.py | checks completeness/leakage/basic signal sanity | FULL_MODEL outputs | model_health_report.md, model_health_status.json | model_signal_builder | pandas | runner phase | Active |
+| scripts/model_training_dashboard.py | Streamlit control/monitor UI for FULL_MODEL runner | FULL_MODEL logs/reports/signals/state; model_run_all.py | live UI + dashboard_state.json + pid files | model_signal_builder | streamlit, pandas | standalone dashboard | Dashboard |
+
+Interpretation
+- FULL_MODEL is operationally complete and dashboard-controlled.
+- It is not just a toy, but the broader repo suggests it may have been superseded by the SERIOUS_MODEL path for more mature decision-making.
+
+7.3 FULL_MODEL_CLASSIFIER pure classifier engine
+
+| File | Role | Inputs | Outputs | Internal deps | External deps | Execution style | Estimated status |
+| scripts/classifier_signal_builder.py | shared utility layer for classifier engine | FULL_DATASET, FULL_MODEL_CLASSIFIER config | helpers only | none | pandas, numpy, sklearn | imported | Active utility |
+| scripts/classifier_run_all.py | orchestrates classifier train/eval/forward/health | FULL_DATASET + FULL_MODEL_CLASSIFIER config | FULL_MODEL_CLASSIFIER/* | classifier_signal_builder | subprocess | manual | Probably active |
+| scripts/classifier_00_train.py | train CatBoost classifier for top20 target | train/validation splits | models, validation predictions, training report | classifier_signal_builder | catboost | runner phase | Probably active |
+| scripts/classifier_01_evaluate.py | test evaluation | model + test split | test_predictions, metrics, topk/year/sector reports | classifier_signal_builder | catboost | runner phase | Probably active |
+| scripts/classifier_02_generate_forward_signals.py | forward signal generation | model + forward split | latest_signals, summaries | classifier_signal_builder | catboost | runner phase | Probably active |
+| scripts/classifier_03_health_check.py | health checks for classifier outputs | FULL_MODEL_CLASSIFIER outputs | health reports | classifier_signal_builder | pandas | runner phase | Probably active |
+
+Interpretation
+- This family is not orphaned because SERIOUS_MODEL uses its full baseline outputs directly during champion selection.
+
+7.4 FULL_MODEL_EXPERIMENTS research track
+
+| File | Role | Inputs | Outputs | Internal deps | External deps | Execution style | Estimated status |
+| scripts/model_exp_run_all.py | orchestrates experiment diagnostics | FULL_DATASET, FULL_MODEL | FULL_MODEL_EXPERIMENTS/* | subprocess | stdlib | manual | Research / experimental |
+| scripts/model_exp_00_diagnose_fast_results.py | diagnose existing fast results | FULL_MODEL/fast outputs | diagnostic reports | likely model_signal_builder | pandas | manual | Research / experimental |
+| scripts/model_exp_01_check_targets_and_features.py | inspect targets/features quality | FULL_DATASET | diagnostic reports | full/model utils | pandas | manual | Research / experimental |
+| scripts/model_exp_02_train_baselines.py | compare heuristics/baselines versus fast model | test split + fast predictions | baseline_comparison.csv/.md, stability report | model_signal_builder | pandas, numpy | manual | Research / experimental |
+| scripts/model_exp_03_train_ranking_variants.py | train/test alternative regressor, classifier, ranker, ensemble variants | FULL_DATASET + FULL_MODEL fast predictions | variant metrics and predictions | model_signal_builder | catboost, pandas, scipy | manual | Research / experimental |
+| scripts/model_exp_04_compare_experiments.py | compare experiment outputs and produce leaderboard | FULL_MODEL_EXPERIMENTS reports | experiment_leaderboard.csv, experiment_summary.md | pandas | pandas | manual | Research / experimental |
+
+Interpretation
+- This area exists to answer: should the team scale the current fast model, or does another ranking formulation look more robust?
+- The experiment summary explicitly warns against launching full if fast remains unstable.
+
+7.5 SERIOUS_MODEL production-oriented path
+
+| File | Role | Inputs | Outputs | Internal deps | External deps | Execution style | Estimated status |
+| scripts/serious_model_utils.py | shared utility layer for serious model family | FULL_DATASET, FULL_MODEL_CLASSIFIER baseline, SERIOUS_MODEL | helpers only | none | pandas, numpy, sklearn, scipy | imported | Active utility |
+| scripts/serious_run_all.py | main runner: audit -> candidates -> champion -> signals -> backtest -> compare -> readiness | SERIOUS config + FULL_DATASET + baseline outputs | SERIOUS_MODEL/* | serious_model_utils | subprocess | main runner | Active |
+| scripts/serious_00_audit_current_model.py | audits current model state | likely baseline/full outputs | current_model_audit.md, diagnostics | serious_model_utils | pandas | runner phase | Active |
+| scripts/serious_01_train_candidate_models.py | trains candidate models A/B/C plus ensemble D and conservative F | FULL_DATASET train/validation/test, serious configs | candidate models, metrics, topk, by-year/by-sector outputs | serious_model_utils | catboost, sklearn | runner phase | Active |
+| scripts/serious_02_select_champion_model.py | selects champion or falls back to baseline full classifier | candidate metrics + hardcoded baseline metrics + FULL_MODEL_CLASSIFIER outputs | champion model folder, comparison report | serious_model_utils | pandas | runner phase | Active |
+| scripts/serious_03_generate_champion_signals.py | generates/copies forward signals for champion | champion metadata + forward split or baseline files | latest_signals, champion_forward_predictions, signal quality report | serious_model_utils | catboost, pandas | runner phase | Active |
+| scripts/serious_04_backtest_engine.py | plain strategy backtests on champion signals | champion_test_predictions, backtest_config, FULL_DATASET test prices | per-strategy backtests + backtest_summary.csv | serious_model_utils | pandas, numpy | runner phase | Active |
+| scripts/serious_05_compare_backtests.py | compare strategy backtests | backtest_summary.csv | backtest_report.md | serious_model_utils | pandas | runner phase | Active |
+| scripts/serious_06_paper_trading_readiness.py | readiness gate from champion + best strategy | champion metadata, backtest summary, latest signals, readiness config | readiness report and status JSON | serious_model_utils | pandas | runner phase | Active |
+| scripts/serious_model_dashboard.py | Streamlit dashboard for serious model state | SERIOUS_MODEL reports/signals/backtests | browser UI | streamlit, pandas | standalone | Dashboard |
+
+7.6 SERIOUS_RISK_MANAGED layer
+
+| File | Role | Inputs | Outputs | Internal deps | External deps | Execution style | Estimated status |
+| scripts/risk_model_utils.py | shared risk/backtest helpers | SERIOUS_MODEL outputs + FULL_DATASET test data | helpers only | none | pandas, numpy | imported | Active utility |
+| scripts/risk_run_all.py | risk-managed runner v2 | SERIOUS_MODEL outputs + local config | SERIOUS_RISK_MANAGED/* | risk_model_utils | subprocess | manual | Active |
+| scripts/risk_00_audit_existing_backtests.py | audit existing backtests before overlays | SERIOUS_MODEL backtests | audit report | risk_model_utils | pandas | runner phase | Active |
+| scripts/risk_01_backtest_risk_managed_strategies.py | backtests first-gen risk strategies | champion test predictions + risk_strategy_config | risk-managed backtests + new_only summary | risk_model_utils | pandas, numpy | runner phase | Active |
+| scripts/risk_02_compare_risk_strategies.py | compare original versus risk-managed strategy families | SERIOUS_MODEL + SERIOUS_RISK_MANAGED summaries | risk_strategy_summary.csv + report | risk_model_utils | pandas | runner phase | Active |
+| scripts/risk_03_paper_trading_readiness_v2.py | readiness v2 based on best risk-managed strategy | risk strategy summary + latest signals | readiness_v2.md/json | risk_model_utils | pandas | runner phase | Active |
+| scripts/risk_dashboard.py | Streamlit dashboard for risk-managed layer | SERIOUS_RISK_MANAGED + latest serious signals | browser UI | streamlit, pandas | standalone | Dashboard |
+
+7.7 SERIOUS_RISK_PHASE3 layer
+
+| File | Role | Inputs | Outputs | Internal deps | External deps | Execution style | Estimated status |
+| scripts/risk_phase3_run_all.py | runner for Phase 3 regime strategies | SERIOUS_MODEL signals + phase3 config | SERIOUS_RISK_PHASE3/* | stdlib | subprocess | manual | Active |
+| scripts/risk_04_regime_filtered_strategies.py | backtests regime-aware low-turnover variants | champion_test_predictions + FULL_DATASET prices + regime config | per-strategy backtests + new_only summary + input audit | internal logic | pandas, numpy | runner phase | Active |
+| scripts/risk_05_compare_regime_strategies.py | compare phase3 strategies with previous family | phase3 summary + risk v2 summary | regime_strategy_summary.csv, regime_champion.json | pandas | pandas | runner phase | Active |
+| scripts/risk_06_readiness_v3.py | stricter readiness gate | phase3 summary + config + latest_signals | paper_trading_readiness_v3.md/json | pandas | pandas | runner phase | Active |
+| scripts/risk_phase3_dashboard.py | Streamlit dashboard for Phase 3 | phase3 reports/backtests | browser UI | streamlit, pandas | standalone | Dashboard |
+
+7.8 SERIOUS_RISK_PHASE4 final governance layer
+
+| File | Role | Inputs | Outputs | Internal deps | External deps | Execution style | Estimated status |
+| scripts/risk_phase4_utils.py | shared Phase 4 audit/simulation utilities | phase3 outputs + serious outputs + FULL_DATASET | helpers only | none | pandas, numpy, matplotlib or image helper logic | imported | Active utility |
+| scripts/risk_phase4_run_all.py | full Phase 4 orchestrator | validation_config + all phase scripts | phase4_run_summary.csv + final console decision | risk_phase4_utils | pandas | main runner | Active |
+| scripts/risk_07_anti_leakage_audit.py | leakage / negative-control audit | champion predictions, phase3 champion metrics, trades, features | anti_leakage_audit.json, summaries, controls, safe-shift outputs | risk_phase4_utils | pandas, numpy | runner phase | Active |
+| scripts/risk_08_walkforward_robustness.py | windowed and regime-conditioned robustness | champion equity/trades | walkforward_metrics, regime_robustness_metrics, charts | risk_phase4_utils | pandas | runner phase | Active |
+| scripts/risk_09_slippage_commissions_stress.py | cost scenario stress test | champion equity/trades + cost_scenarios | cost_stress_metrics, equity curves | risk_phase4_utils | pandas | runner phase | Active |
+| scripts/risk_10_survivorship_bias_report.py | checks whether historical membership/delisted data exist | entire repo + FULL_DATASET universe | survivorship_bias_audit.json, findings table, report | risk_phase4_utils | pandas | runner phase | Active |
+| scripts/risk_11_go_no_go_paper_trading.py | final decision logic | anti-leakage + walkforward + cost stress + survivorship | go_no_go_decision.json, summary table, final report | risk_phase4_utils | pandas | runner phase | Active |
+| scripts/risk_phase4_dashboard.py | Streamlit dashboard for final validation | phase4 audit/tables/reports/charts | browser UI | streamlit, pandas | standalone | Dashboard |
+
+7.9 Test harness and support utilities
+
+| File | Role | Inputs | Outputs | Internal deps | External deps | Execution style | Estimated status |
+| scripts/test10_config.py | test harness config and directory mapping | config/test10_data_config.json | helpers only | none | stdlib | imported | Active utility |
+| scripts/test10_run_all.py | full 10-ticker data build harness | test10 config + .env | TEST_10_TICKER/* | test10_config, ticker_download_utils | subprocess | manual | Active |
+| scripts/test10_00...14_* | mirrored mini dataset pipeline | test tickers only | TEST_10_TICKER raw/processed/features/targets/ml_ready/reports | test10_config utils | pandas/yfinance/requests | runner phases | Active |
+| scripts/download_utils.py | older/shared data-pipeline helpers for DATI_AGGIUNTIVI / AZIONI lineage | config/data_sources_config.json, .env | manifests/logs helpers | stdlib+pandas | pandas, requests, yfinance | imported | Utility |
+| scripts/ticker_download_utils.py | helper utilities for per-ticker downloads / test10 harness | test10/raw download ops | helper functions | stdlib | pandas | imported | Utility |
+| download_all_tickers_to_parquet.py | standalone bulk ticker download script | yfinance + ticker list | AZIONI/<ticker>/*.parquet | local helpers | yfinance | manual | Probably active for raw collection |
+
+====================================================================
+8. Active vs Legacy Assessment by Pipeline Family
+====================================================================
+
+Most likely current primary path
+- FULL_DATASET
+- SERIOUS_MODEL
+- SERIOUS_RISK_MANAGED
+- SERIOUS_RISK_PHASE3
+- SERIOUS_RISK_PHASE4
+
+Still active operational path, but likely not ultimate production decision path
+- FULL_MODEL
+- model_training_dashboard.py
+
+Still relevant as formal baseline
+- FULL_MODEL_CLASSIFIER
+
+Research-only / decision-support path
+- FULL_MODEL_EXPERIMENTS
+
+Legacy or uncertain areas
+- DATI_AGGIUNTIVI-based older data pipeline is still documented and may still be useful, but the canonical modern training path consumes FULL_DATASET.
+- README is rooted in the data-pipeline worldview and understates the later model/risk system.
+- FULL_MODEL_EXPERIMENTS/configs is empty, suggesting experiments rely on existing configs and may be ad hoc.
+
+====================================================================
+9. Models and Signal Logic
+====================================================================
+
+9.1 FULL_MODEL
+
+Definition
+- scripts/model_00_train_signal_engine.py
+- Configs in FULL_MODEL/config/training_config.json and signal_config.json
+
+Core idea
+- Train a CatBoost regressor on excess_return_5d.
+- Optionally train a CatBoost classifier on target_top_20pct_5d.
+- Build final signal score from:
+  - predicted excess rank percentile;
+  - probability of being top 20%;
+  - confidence derived from z-score strength.
+
+Targets used
+- regression_target = excess_return_5d
+- binary_target = target_top_20pct_5d
+
+Signal rules
+- BUY cutoff: top 20 ranked names.
+- STRONG_BUY cutoff: top 5.
+- SELL / WEAK_SELL from bottom ranks.
+
+Metrics used
+- Regression: RMSE, MAE, Spearman, daily Spearman.
+- Classification: AUC, precision_top20, recall_top20.
+- Reports: signal distribution, top-k analysis, signal summary.
+
+What it produces
+- Models in FULL_MODEL/models/<mode>/
+- Predictions in FULL_MODEL/predictions/<mode>/
+- Signals in FULL_MODEL/signals/<mode>/
+- Reports in FULL_MODEL/reports/<mode>/
+
+Interpretation
+- This is a hybrid rank-and-classify engine.
+- Useful operationally, but not obviously the final champion path.
+
+9.2 FULL_MODEL_CLASSIFIER
+
+Definition
+- scripts/classifier_00_train.py and related scripts
+- Configs in FULL_MODEL_CLASSIFIER/config/
+
+Core idea
+- A pure classifier predicts top-20% membership.
+- Signal score emphasizes probability rank percentile, raw probability, and momentum baseline percentile.
+
+Metrics used
+- AUC, logloss, average_precision, precision_top20, recall_top20, global/daily Spearman on realized excess return.
+
+What it produces
+- Same high-level family of outputs as FULL_MODEL, but classifier-only.
+
+Interpretation
+- Important because SERIOUS_MODEL uses FULL_MODEL_CLASSIFIER full outputs as a validated baseline.
+
+9.3 SERIOUS_MODEL candidate set
+
+Defined in scripts/serious_01_train_candidate_models.py
+
+Candidates found in code
+- model_a_catboost_baseline
+  - CatBoostClassifier baseline.
+- model_b_catboost_regularized
+  - shallower / more regularized CatBoostClassifier.
+- model_c_importance_selected
+  - feature importance based trimmed feature set.
+- model_d_ensemble_classifier_momentum
+  - blends model A probability with momentum rank.
+- model_f_conservative_signal
+  - conservative overlay on model A by tightening buy/sell cutoffs.
+- model_e_catboost_ranker
+  - explicitly skipped by default in fast runner due to instability / runtime concerns.
+
+Selection logic
+- scripts/serious_02_select_champion_model.py
+- Candidate must at least roughly beat the baseline on:
+  - top20_mean_excess_return_5d
+  - daily_spearman
+  - buy_win_rate > 0.52
+- If no candidate convincingly beats the validated full baseline, champion falls back to FULL_MODEL_CLASSIFIER_full.
+
+Interpretation
+- The code is conservative: it prefers a previously validated full baseline over a weak new fast candidate.
+- This reduces the risk of promoting a flashy but unstable candidate.
+
+====================================================================
+10. Strategy Inventory
+====================================================================
+
+10.1 SERIOUS_MODEL plain backtest strategies
+
+Defined in config/backtest_config.json and implemented in scripts/serious_04_backtest_engine.py.
+
+strategy_top5
+- Select daily_rank <= 5.
+- Plain concentrated top-5 strategy.
+- Backtest type: ranking/backtest.
+
+strategy_top10
+- Select daily_rank <= 10.
+- Plain top-10 portfolio.
+- Backtest type: ranking/backtest.
+
+strategy_top20
+- Select daily_rank <= 20.
+- Plain broad top-20 portfolio.
+- Backtest type: ranking/backtest.
+
+strategy_confidence
+- Select BUY signals with confidence >= 0.70.
+- Keep max 20 names per day.
+- Backtest type: confidence-filtered ranking strategy.
+
+strategy_risk_filtered
+- If risky market regime is detected, use risk_top_n (10) instead of top_n (20).
+- Risk condition if:
+  - vix_close >= 30.0, or
+  - pct_above_sma200 < 0.45.
+- Backtest type: simple regime-aware ranking strategy.
+
+10.2 SERIOUS_RISK_MANAGED strategies
+
+Defined in scripts/risk_01_backtest_risk_managed_strategies.py with parameters from SERIOUS_RISK_MANAGED/config/risk_strategy_config.json.
+
+TOP5_CASH_GUARD
+- Top 5 selection.
+- Exposure cut to 50% in risky regimes.
+- Risk type: cash/exposure guard.
+
+TOP10_SECTOR_CAP
+- Top 10 selection with sector cap.
+- max_sector_weight = 0.30 and max_position_weight = 0.10 imply max 3 positions per sector.
+- Risk type: diversification / concentration control.
+
+TOP20_VOL_TARGET
+- Top 20 selection.
+- Uses inverse volatility weights.
+- Exposure scaled toward target_volatility = 0.15.
+- Risk type: volatility targeting.
+
+TOP20_DRAWDOWN_GUARD
+- Top 20 selection.
+- Exposure reduced after drawdown threshold and can stop new positions after deeper drawdown.
+- Risk type: drawdown control.
+
+CONFIDENCE_STRICT
+- Requires BUY and confidence >= 0.70 or 0.78 in risky regimes.
+- Risk type: quality filter / selectivity.
+
+HYBRID_TOP10_RISK_FILTERED
+- Combines top-10, sector cap, risky regime exposure reduction and drawdown guard behavior.
+- Risk type: hybrid overlay.
+
+LOW_TURNOVER_TOP20
+- Keeps prior positions still ranked within keep_rank 50 and not SELL.
+- Adds new names only as needed to reach 20.
+- Exposure reduced in risky regimes.
+- Risk type: turnover control.
+
+10.3 SERIOUS_RISK_PHASE3 strategies
+
+Defined in scripts/risk_04_regime_filtered_strategies.py with config SERIOUS_RISK_PHASE3/config/regime_risk_config.json.
+
+LOW_TURNOVER_TOP20_SPY_MA200_FILTER
+- Low-turnover top-20 approach.
+- Exposure rule based on SPY vs SMA200.
+- If SPY below SMA200, exposure reduced.
+
+LOW_TURNOVER_TOP20_SPY_MA100_MA200_FILTER
+- Uses SPY vs SMA100 and SMA200.
+- Full exposure only if close > SMA100 > SMA200.
+- Intermediate exposure if above SMA200 but weaker than full trend alignment.
+- This strategy is also configured as champion_strategy in Phase 4 validation_config.json.
+
+LOW_TURNOVER_TOP20_SOFT_VOL_TARGET
+- Exposure scales continuously with SPY realized volatility.
+- Target annual volatility = 0.12.
+- Bound by min/max exposure.
+
+LOW_TURNOVER_TOP20_DRAWDOWN_THROTTLE
+- Exposure decays in drawdown steps:
+  - threshold_1 = -10% -> exposure_1 = 0.75
+  - threshold_2 = -15% -> exposure_2 = 0.50
+  - threshold_3 = -22% -> exposure_3 = 0.25
+  - recovery_step = 0.10
+- Risk type: dynamic drawdown throttling.
+
+LOW_TURNOVER_TOP20_REGIME_CASH_GUARD
+- Uses SPY relative to SMA200 plus high-volatility regime.
+- Exposure depends on below/above SMA200 and vol state.
+
+LOW_TURNOVER_TOP20_COMBINED_RISK
+- Combines MA200 filter, soft vol target and drawdown throttle.
+- Clipped between min_exposure = 0.20 and max_exposure = 1.0.
+- Risk type: composite regime + volatility + drawdown controller.
+
+Phase 3 champion logic
+- scripts/risk_05_compare_regime_strategies.py ranks phase3_score from:
+  - sharpe
+  - total_return
+  - drawdown constraint
+  - beats_spy
+  - equal_weight capture
+  - turnover penalty
+- Winner written to SERIOUS_RISK_PHASE3/reports/regime_champion.json.
+
+====================================================================
+11. Risk Management Analysis
+====================================================================
+
+What problem the risk layers solve
+- The project starts from daily ranked model signals.
+- Raw ranking alone can be too exposed to:
+  - concentration risk;
+  - market regime changes;
+  - high volatility periods;
+  - excessive turnover;
+  - deep drawdowns;
+  - backtest fragility.
+- The risk layers progressively reduce that exposure and test robustness.
+
+Risk filters and controls found in code
+
+Market regime filters
+- VIX thresholds:
+  - vix_threshold = 30 in risk_strategy_config.json.
+- Breadth filter:
+  - breadth_min_pct_above_sma200 = 0.35.
+- SPY trend required in risk v2:
+  - close_spy_return_20d < 0 can flag risky regime.
+- SPY MA200 / MA100-MA200 filters in Phase 3.
+
+Exposure controls
+- max_position_weight: 0.10 to 0.20 depending on family.
+- max_total_exposure: 1.0.
+- regime-dependent exposure scaling.
+- cash exposure allowed implicitly via reduced exposure and empty weights.
+
+Turnover controls
+- LOW_TURNOVER strategies keep previously held names if still within keep_rank and not SELL.
+- Phase 3 readiness explicitly penalizes excessive turnover.
+
+Sector concentration controls
+- TOP10_SECTOR_CAP enforces implicit max-per-sector count based on max_sector_weight / max_position_weight.
+
+Drawdown controls
+- SERIOUS_RISK_MANAGED drawdown_guard:
+  - reduce exposure at -10%
+  - stop new positions at -20%
+  - recover above -8%
+- Phase 3 drawdown throttle adds multi-step exposure ladder.
+
+Volatility controls
+- TOP20_VOL_TARGET uses inverse-vol weighting and portfolio exposure scaled to target vol.
+- LOW_TURNOVER_TOP20_SOFT_VOL_TARGET scales exposure continuously via realized SPY vol.
+
+Cash guard mechanisms
+- Explicit in TOP5_CASH_GUARD and REGIME_CASH_GUARD variants.
+- Implicit whenever exposure < 1.0 and uninvested capital remains in cash.
+
+Metrics used to judge better risk strategies
+- total_return
+- annualized_return / CAGR
+- volatility / annualized_volatility
+- sharpe
+- sortino
+- calmar
+- max_drawdown
+- profit_factor
+- win_rate
+- turnover_average
+- exposure_average
+- exposure_max
+- worst/best month
+- excess vs SPY
+- excess vs equal-weight universe
+- equal_weight_capture_ratio
+- trade count
+
+Which strategy seems favored in code
+- Phase 4 validation_config.json hardcodes champion_strategy = LOW_TURNOVER_TOP20_SPY_MA100_MA200_FILTER.
+- That does not prove it was always the best historically, but it strongly suggests this strategy was selected as the working champion for final audits.
+
+====================================================================
+12. Configuration Analysis
+====================================================================
+
+Root shared configs
+
+config/full_data_config.json
+- Purpose: data-layer scope, splits, rate-limit rules, benchmark/ETF/macro series lists.
+- Read by: full_data_utils and full dataset pipeline.
+- Critical values:
+  - splits train/validation/test/forward
+  - fred_series
+  - benchmark/index/volatility/bond/commodity symbols
+  - max_nan_ratio_feature
+- This config is central to the entire data substrate.
+
+config/data_sources_config.json
+- Purpose: source toggles and API-related settings.
+- Read by: older data download utilities / README-described pipeline.
+- Critical values:
+  - sources_enabled map
+  - sec.user_agent_env
+  - fred.api_key_env
+- Useful but appears more tied to the older DATI_AGGIUNTIVI lineage.
+
+config/test10_data_config.json
+- Purpose: defines test harness tickers and source lists.
+- Read by: test10_config.py and test10 scripts.
+- Critical values:
+  - test_tickers list
+  - same benchmark / macro symbol lists as full pipeline.
+
+config/backtest_config.json
+- Purpose: plain backtest strategy config for SERIOUS_MODEL.
+- Read by: serious_04_backtest_engine.py.
+- Critical values:
+  - commission_rate
+  - slippage_rate
+  - rebalance_days
+  - max_position_weight
+  - strategy-specific top_n / min_confidence / risk thresholds.
+
+config/paper_trading_readiness_config.json
+- Purpose: readiness thresholds for serious model stage.
+- Read by: serious_06_paper_trading_readiness.py.
+- Critical values:
+  - min_top20_mean_excess_return_5d
+  - min_buy_win_rate
+  - max_acceptable_drawdown
+  - min_number_of_trades
+  - require strategy beats SPY / include costs / latest signals.
+
+config/serious_training_config.json
+- Purpose: candidate model training spec for SERIOUS_MODEL.
+- Read by: serious_01_train_candidate_models.py.
+- Critical values:
+  - max_nan_ratio_feature
+  - drop_constant_features
+  - drop_highly_correlated_features
+  - catboost params
+  - candidate variants config
+
+config/serious_signal_config.json
+- Purpose: signal-building cutoffs and score weights for SERIOUS_MODEL.
+- Read by: serious_01_train_candidate_models.py and serious_03_generate_champion_signals.py.
+- Critical values:
+  - strong_buy_rank_cutoff = 5
+  - buy_rank_cutoff = 20
+  - weak_sell_rank_cutoff_from_bottom = 50
+  - sell_rank_cutoff_from_bottom = 20
+  - probability/momentum score weights.
+
+Local configs inside output roots
+
+FULL_MODEL/config/training_config.json
+- Purpose: FULL_MODEL regressor/classifier hybrid training config.
+- Critical values:
+  - modes smoke/fast/full row caps and iterations
+  - regression_target = excess_return_5d
+  - binary_target = target_top_20pct_5d
+
+FULL_MODEL/config/signal_config.json
+- Purpose: FULL_MODEL score weights and cutoffs.
+- Critical values:
+  - predicted_excess_rank_pct 0.55
+  - probability_top20 0.35
+  - confidence 0.10
+
+FULL_MODEL_CLASSIFIER/config/training_config.json
+- Purpose: classifier-only training config.
+- Critical values:
+  - use_class_weights
+  - correlation threshold / sample rows
+  - iterations by mode
+
+FULL_MODEL_CLASSIFIER/config/signal_config.json
+- Purpose: classifier-only signal weights.
+- Critical values:
+  - probability_rank_pct 0.70
+  - probability_top20 0.20
+  - momentum_baseline_rank_pct 0.10
+
+SERIOUS_MODEL/config/backtest_config.json
+- Purpose: copied local backtest strategy config.
+- Used by: serious_04_backtest_engine.py.
+
+SERIOUS_MODEL/config/paper_trading_readiness_config.json
+- Purpose: copied local readiness thresholds.
+- Used by: serious_06_paper_trading_readiness.py.
+
+SERIOUS_RISK_MANAGED/config/risk_strategy_config.json
+- Purpose: first risk-managed strategy layer.
+- Used by: risk_01_backtest_risk_managed_strategies.py.
+- Critical values:
+  - drawdown_guard thresholds
+  - market_regime_filter rules
+  - volatility_sizing target 0.15
+
+SERIOUS_RISK_PHASE3/config/regime_risk_config.json
+- Purpose: phase 3 regime-aware strategies.
+- Used by: risk_04_regime_filtered_strategies.py and readiness v3.
+- Critical values:
+  - base_top_n = 20
+  - keep_rank = 50
+  - missing_regime_exposure = 0.50
+  - soft_vol_target target_annual_volatility = 0.12
+  - drawdown throttle ladder
+  - combined risk exposure bounds
+  - readiness thresholds min_sharpe / max_turnover / min_equal_weight_capture.
+
+SERIOUS_RISK_PHASE4/config/validation_config.json
+- Purpose: final gate and stress-test config.
+- Used by: all Phase 4 scripts.
+- Critical values:
+  - champion_strategy = LOW_TURNOVER_TOP20_SPY_MA100_MA200_FILTER
+  - max_allowed_drawdown = -0.25
+  - min_allowed_sharpe = 1.0
+  - max_allowed_turnover = 0.25
+  - min_equal_weight_capture = 0.70
+  - cost_scenarios from zero_cost to extreme
+  - negative_control_warning_ratio = 0.80
+
+Hardcoded parameters worth noting
+- Champion baseline metrics are hardcoded in scripts/serious_02_select_champion_model.py.
+- Phase 3 candidate years (2022, 2023, 2024) are hardcoded in walk-forward robustness.
+- Some confidence thresholds and strategy-specific behaviors are coded directly in scripts, not entirely config-driven.
+- This is not a bug, but it means config centralization is incomplete.
+
+====================================================================
+13. Output and Report Analysis
+====================================================================
+
+13.1 FULL_DATASET/
+
+Contains
+- raw/: downloaded raw layers.
+- processed/: combined_equity_prices, combined_market_data, combined_sector_data, combined_macro_data.
+- targets/: targets.parquet.
+- features/: feature_dataset.parquet and feature_columns.json.
+- ml_ready/: train/validation/test/forward parquet files plus dataset_metadata.json.
+- manifests/: download_manifest csv/parquet.
+- logs/: full pipeline logs.
+- reports/: health, split, target, feature and data quality reports.
+- universe/: current S&P500 constituent file.
+
+Key final outputs
+- FULL_DATASET/ml_ready/train.parquet
+- FULL_DATASET/ml_ready/validation.parquet
+- FULL_DATASET/ml_ready/test.parquet
+- FULL_DATASET/ml_ready/forward.parquet
+- FULL_DATASET/features/feature_columns.json
+
+Intermediate outputs
+- combined_* processed parquet files.
+- target and feature reports.
+
+13.2 FULL_MODEL/
+
+Contains by mode smoke/fast/full
+- models/<mode>/validation_metrics.json, test_metrics.json, .cbm models, feature columns, feature importance, metadata.
+- predictions/<mode>/validation_predictions.parquet, test_predictions.parquet, forward_predictions.parquet.
+- signals/<mode>/signal_history.parquet, latest_signals.csv/parquet.
+- reports/<mode>/training_report.md, topk_test_analysis.csv, test_summary.csv, forward_signal_summary.csv, model_health_report.md.
+- logs/<phase>_<mode>.log and dashboard pid/run logs.
+
+Useful for dashboards
+- latest_signals.csv
+- test_summary.csv
+- topk_test_analysis.csv
+- forward_signal_summary.csv
+- model_health_report.md
+
+13.3 FULL_MODEL_CLASSIFIER/
+
+Similar layout to FULL_MODEL.
+Important outputs observed in reports/full/
+- feature_selection_report.csv
+- forward_signal_summary.csv
+- model_health_report.md
+- model_health_status.json
+- test_summary.csv
+- topk_by_sector.csv
+- topk_by_year.csv
+- topk_test_analysis.csv
+- training_report.md
+
+Interpretation
+- The full classifier baseline has richer sector/year diagnostics than the hybrid FULL_MODEL report slice inspected.
+
+13.4 FULL_MODEL_EXPERIMENTS/
+
+Contains
+- per-variant models and predictions.
+- reports:
+  - baseline_comparison.csv/.md
+  - baseline_stability.csv
+  - experiment_leaderboard.csv
+  - experiment_summary.md
+  - variant_metrics_raw.csv
+  - subfolders per variant with own metrics and predictions.
+
+Purpose
+- Research evidence for whether the model formulation itself is robust.
+
+13.5 SERIOUS_MODEL/
+
+Contains
+- config/
+- models/candidates and models/champion
+- predictions/validation, test, forward
+- signals/validation, test, forward + latest_signals
+- backtests/<strategy>/equity_curve.csv, trades.csv, positions.csv, metrics.json, report.md
+- reports including:
+  - current_model_audit.md
+  - candidate_feature_selection_report.csv
+  - candidate_metrics_raw.csv
+  - model comparison and champion report
+  - per-candidate metrics/topk/by_year/by_sector/signal summary files
+  - backtest_summary.csv and backtest_report.md
+  - signal_quality_report.md and status.json
+  - paper_trading_readiness_report.md and status.json
+
+Key final outputs
+- SERIOUS_MODEL/models/champion/champion_metadata.json
+- SERIOUS_MODEL/signals/latest_signals.csv
+- SERIOUS_MODEL/reports/backtest_summary.csv
+- SERIOUS_MODEL/reports/paper_trading_readiness_status.json
+
+13.6 SERIOUS_RISK_MANAGED/
+
+Contains
+- per-strategy backtest folders.
+- reports:
+  - backtest_risk_audit.csv/.md
+  - risk_strategy_summary_new_only.csv
+  - risk_strategy_summary.csv
+  - risk_strategy_report.md
+  - paper_trading_readiness_v2.md/json
+
+Key outputs
+- risk_strategy_summary.csv
+- best strategy diagnostics for first risk-managed layer.
+
+13.7 SERIOUS_RISK_PHASE3/
+
+Contains
+- per-strategy backtests for six low-turnover regime/risk variants.
+- reports:
+  - phase3_input_audit.json
+  - regime_strategy_summary_new_only.csv
+  - regime_strategy_summary.csv
+  - regime_champion.json
+  - regime_strategy_report.md
+  - paper_trading_readiness_v3.md/json
+
+Key outputs
+- regime_champion.json
+- paper_trading_readiness_v3_status.json
+
+13.8 SERIOUS_RISK_PHASE4/
+
+Contains
+- audit/: input discovery, anti-leakage audit, survivorship audit, go/no-go decision, safe shifted regime outputs.
+- tables/:
+  - anti_leakage_summary.csv
+  - negative_controls.csv
+  - walkforward_metrics.csv
+  - regime_robustness_metrics.csv
+  - cost_stress_metrics.csv
+  - survivorship_bias_findings.csv
+  - go_no_go_summary.csv
+  - phase4_run_summary.csv
+- charts/: walkforward and cost stress charts.
+- reports/: markdown human-readable audit reports.
+
+Key final outputs
+- audit/go_no_go_decision.json
+- reports/go_no_go_paper_trading.md
+- tables/phase4_run_summary.csv
+
+====================================================================
+14. Dashboard Analysis
+====================================================================
+
+All dashboards are Streamlit except the Rich terminal download dashboard.
+
+14.1 Download dashboards
+
+scripts/08_download_dashboard.py
+- Framework: Rich terminal dashboard.
+- Reads manifests and latest log files.
+- Refresh model: polling loop.
+- Use: live progress in terminal during data download.
+- Security risk: low; local terminal only.
+
+scripts/08_streamlit_download_dashboard.py
+- Framework: Streamlit.
+- Reads manifest and logs.
+- Shows totals, success/skipped/failed metrics, category bar chart, failed rows, manifest tail, log tail.
+- Refresh behavior: static page; no websocket; relies on page reload.
+- Risk if exposed online: low-medium, because operational file paths and errors become visible.
+
+14.2 FULL_MODEL training dashboard
+
+scripts/model_training_dashboard.py
+- Framework: Streamlit.
+- Purpose: operational control for FULL_MODEL runner.
+- Capabilities:
+  - select mode smoke/fast/full;
+  - start smoke or selected mode;
+  - stop process by PID;
+  - live log tail selection;
+  - metrics display;
+  - top 20 BUY table;
+  - health report display;
+  - state persistence via FULL_MODEL/dashboard_state.json;
+  - optional auto-refresh.
+- Reads:
+  - FULL_MODEL/logs/*.log
+  - FULL_MODEL/models/<mode>/*.json
+  - FULL_MODEL/reports/<mode>/*.csv/.md
+  - FULL_MODEL/signals/<mode>/latest_signals.csv
+- Refresh model: polling via auto-refresh rerun.
+- Security risk if exposed online:
+  - ability to start/stop local processes;
+  - visibility into logs, PIDs and local file structure.
+- This should not be exposed publicly without network protection/authentication.
+
+14.3 SERIOUS_MODEL dashboard
+
+scripts/serious_model_dashboard.py
+- Framework: Streamlit.
+- Shows champion report, latest signals, backtests, readiness report.
+- Has a button to regenerate latest signals via subprocess.
+- Reads static files from SERIOUS_MODEL and launches local process.
+- Refresh model: page reload; not websocket.
+- Security concern: can trigger a local subprocess.
+
+14.4 SERIOUS_RISK_MANAGED dashboard
+
+scripts/risk_dashboard.py
+- Framework: Streamlit.
+- Shows risk strategy comparison, selected strategy equity and drawdown, trade table, latest serious signals, readiness v2.
+- Reads static CSV/MD outputs.
+- Refresh model: static reload.
+- Security risk: mainly read-only exposure of backtest/trade info.
+
+14.5 SERIOUS_RISK_PHASE3 dashboard
+
+scripts/risk_phase3_dashboard.py
+- Framework: Streamlit.
+- Shows phase3 champion banner, full comparison, per-strategy equity/drawdown/exposure charts, trade table, readiness v3.
+- Reads static CSV/MD outputs.
+- Refresh model: static reload.
+
+14.6 SERIOUS_RISK_PHASE4 dashboard
+
+scripts/risk_phase4_dashboard.py
+- Framework: Streamlit.
+- Shows executive decision summary, anti-leakage table, negative controls, walk-forward tables/charts, cost stress, survivorship report, final report.
+- Reads static CSV/JSON/PNG/MD outputs from SERIOUS_RISK_PHASE4.
+- Refresh model: static reload.
+- This is the clearest audit UI in the repo.
+
+VPS / phone / desktop readiness observations
+- Streamlit dashboards can run on VPS using --server.address 0.0.0.0 and reverse proxy/Tailscale/SSH forwarding.
+- No auth layer is implemented.
+- No dedicated mobile layout work is visible.
+- No websocket or background task manager is visible; dashboards mostly read files and rerun.
+- Exposing them publicly would leak operational details and potentially allow process execution in dashboards that spawn subprocesses.
+
+====================================================================
+15. Command Inference and Operational Entry Points
+====================================================================
+
+Installation
+- pip install -r requirements.txt
+
+Data audit and acquisition
+- python scripts/00_audit_existing_data.py
+- python scripts/09_download_all_missing_data.py --resume --start-date 2000-01-01
+- python scripts/09_download_all_missing_data.py --only market --resume --start-date 2000-01-01
+- python scripts/10_validate_additional_data.py
+- python scripts/full_run_all.py
+
+Mini test harness
+- python scripts/test10_run_all.py
+- optional flags: --dry-run, --tickers, --skip-fred, --skip-sec, --skip-earnings
+
+FULL_MODEL pipeline
+- python scripts/model_run_all.py --mode smoke
+- python scripts/model_run_all.py --mode fast
+- python scripts/model_run_all.py --mode full
+
+FULL_MODEL_CLASSIFIER pipeline
+- python scripts/classifier_run_all.py --mode smoke
+- python scripts/classifier_run_all.py --mode fast
+- python scripts/classifier_run_all.py --mode full
+
+Experiments
+- python scripts/model_exp_run_all.py
+
+SERIOUS_MODEL path
+- python scripts/serious_run_all.py --mode fast
+- Note: code explicitly rejects full-candidate in this phase.
+
+Risk layers
+- python scripts/risk_run_all.py
+- python scripts/risk_phase3_run_all.py
+- python scripts/risk_phase4_run_all.py
+
+Dashboards
+- python scripts/08_download_dashboard.py
+- streamlit run scripts/08_streamlit_download_dashboard.py
+- streamlit run scripts/model_training_dashboard.py
+- streamlit run scripts/serious_model_dashboard.py
+- streamlit run scripts/risk_dashboard.py
+- streamlit run scripts/risk_phase3_dashboard.py
+- streamlit run scripts/risk_phase4_dashboard.py
+
+Verification / tests
+- There is no formal pytest/unittest suite visible in root.
+- Practical verification is script- and report-based:
+  - run the relevant runner;
+  - inspect generated reports/status JSONs;
+  - optionally run py_compile manually.
+- The TEST_10_TICKER harness functions as a regression test for the data layer.
+
+Useful end-state checks inferred from code
+- FULL_DATASET/reports/final_full_summary.md
+- FULL_MODEL/reports/<mode>/model_health_status.json
+- FULL_MODEL_CLASSIFIER/reports/<mode>/model_health_status.json
+- SERIOUS_MODEL/reports/paper_trading_readiness_status.json
+- SERIOUS_RISK_MANAGED/reports/paper_trading_readiness_v2_status.json
+- SERIOUS_RISK_PHASE3/reports/paper_trading_readiness_v3_status.json
+- SERIOUS_RISK_PHASE4/audit/go_no_go_decision.json
+
+====================================================================
+16. Ambiguities, Risks, and Important Notes
+====================================================================
+
+Important ambiguities
+- FULL_MODEL versus SERIOUS_MODEL:
+  - FULL_MODEL is fully operational and has a dedicated training dashboard.
+  - SERIOUS_MODEL is more mature as a decision pipeline.
+  - The intended long-term primary production model family is inferred to be SERIOUS_MODEL, but this is not stated in one central doc.
+
+- README mismatch:
+  - README still states the pipeline does not train models or backtest.
+  - The repository now clearly includes both.
+
+- Current constituent bias:
+  - FULL_DATASET and later stages use current S&P500 constituents from Wikipedia.
+  - Phase 4 explicitly flags survivorship bias risk as potentially HIGH if historical membership data are absent.
+
+- Baseline coupling:
+  - SERIOUS_MODEL champion selection depends on FULL_MODEL_CLASSIFIER full outputs and hardcoded baseline metrics.
+  - This creates coupling between the old baseline line and the serious line.
+
+- Research branch status:
+  - FULL_MODEL_EXPERIMENTS is clearly exploratory, but it contains nontrivial decision support and should not be ignored when assessing whether current fast training is trustworthy.
+
+Operational / security risks if exposed online
+- Streamlit dashboards expose internal logs, metrics, file-driven state and sometimes subprocess launch buttons.
+- No auth or authorization layer is present.
+- Public exposure without network protection is unsafe.
+
+What is not present in reviewed code
+- No broker API clients.
+- No real paper-trading execution layer.
+- No obvious portfolio accounting with live broker reconciliation.
+- No web backend framework beyond Streamlit.
+- No JavaScript frontend application.
+
+====================================================================
+17. Overall Assessment
+====================================================================
+
+Most probable intended architecture today
+- Data foundation: FULL_DATASET.
+- Experimental / operational model family: FULL_MODEL and FULL_MODEL_CLASSIFIER.
+- Production candidate family: SERIOUS_MODEL.
+- Strategy refinement: SERIOUS_RISK_MANAGED then SERIOUS_RISK_PHASE3.
+- Governance gate: SERIOUS_RISK_PHASE4.
+- Dashboards: Streamlit file-driven operational views, not enterprise multi-user apps.
+
+If another engineer or AI agent needs to continue work efficiently, the best mental model is:
+
+1. FULL_DATASET is the canonical substrate.
+2. SERIOUS_MODEL is the main decision-grade modeling line.
+3. FULL_MODEL_CLASSIFIER remains a strong benchmark and fallback.
+4. Risk maturity progresses in three layers:
+   - plain serious backtests,
+   - first managed risk overlays,
+   - phase3 regime-aware low-turnover strategies,
+   - phase4 anti-leakage and robustness gate.
+5. The strongest final artifact in the repository is not a model file, but the Phase 4 GO / NO-GO decision.
+
+====================================================================
+18. Suggested Starting Points for Future Exploration
+====================================================================
+
+If the next task is about data quality
+- Start from FULL_DATASET/reports/final_full_summary.md
+- Then inspect scripts/full_data_utils.py and scripts/full_run_all.py
+
+If the next task is about model quality
+- Start from SERIOUS_MODEL/reports/model_comparison.csv
+- Then scripts/serious_01_train_candidate_models.py and scripts/serious_02_select_champion_model.py
+
+If the next task is about latest production-like signals
+- Start from SERIOUS_MODEL/signals/latest_signals.csv
+- Then scripts/serious_03_generate_champion_signals.py
+
+If the next task is about backtest trustworthiness
+- Start from SERIOUS_RISK_PHASE4/audit/go_no_go_decision.json
+- Then scripts/risk_07_anti_leakage_audit.py and scripts/risk_11_go_no_go_paper_trading.py
+
+If the next task is about operational UI
+- FULL_MODEL control UI: scripts/model_training_dashboard.py
+- Production summary UI: scripts/serious_model_dashboard.py
+- Final governance UI: scripts/risk_phase4_dashboard.py
+
+End of report.

@@ -1,0 +1,37 @@
+{
+  "start_date": "2000-01-01",
+  "end_date": "auto_today",
+  "output_root": "FULL_DATASET",
+  "max_nan_ratio_feature": 0.35,
+  "scaling_steps": {
+    "smoke_25": 25,
+    "medium_100": 100,
+    "full": "all"
+  },
+  "splits": {
+    "train_start": "2000-01-01",
+    "train_end": "2018-12-31",
+    "validation_start": "2019-01-01",
+    "validation_end": "2021-12-31",
+    "test_start": "2022-01-01",
+    "test_end": "2024-12-31",
+    "forward_start": "2025-01-01",
+    "forward_end": "auto_today"
+  },
+  "rate_limit": {
+    "min_sleep_seconds": 1.0,
+    "max_sleep_seconds": 5.0,
+    "jitter_seconds": 1.5,
+    "max_retries": 5,
+    "backoff_multiplier": 2.0,
+    "cooldown_after_errors": 60,
+    "max_workers_default": 1
+  },
+  "benchmark_symbols": ["SPY", "QQQ", "IWM", "DIA"],
+  "index_symbols": ["^GSPC", "^IXIC", "^DJI", "^RUT"],
+  "volatility_symbols": ["^VIX", "^VXN", "^VVIX"],
+  "bond_symbols": ["TLT", "IEF", "SHY", "HYG", "LQD"],
+  "commodity_symbols": ["GLD", "SLV", "USO", "DBC"],
+  "sector_etfs": ["XLK", "XLF", "XLV", "XLY", "XLI", "XLE", "XLP", "XLU", "XLB", "XLRE", "XLC"],
+  "fred_series": ["FEDFUNDS", "DGS1", "DGS2", "DGS5", "DGS10", "DGS30", "T10Y2Y", "T10Y3M", "CPIAUCSL", "CPILFESL", "PCEPI", "PCEPILFE", "UNRATE", "PAYEMS", "INDPRO", "RSAFS", "UMCSENT", "BAA10Y", "BAMLC0A0CM", "NFCI"]
+}

@@ -1,0 +1,31 @@
+{
+  "start_date": "2000-01-01",
+  "end_date": "auto_today",
+  "rate_limit": {
+    "min_sleep_seconds": 1.0,
+    "max_sleep_seconds": 5.0,
+    "jitter_seconds": 1.5,
+    "max_retries": 5,
+    "backoff_multiplier": 2.0,
+    "cooldown_after_errors": 60,
+    "max_requests_per_minute": 30
+  },
+  "sources_enabled": {
+    "market_benchmarks": true,
+    "sector_etfs": true,
+    "macro_fred": true,
+    "treasury_rates": true,
+    "earnings_dates": true,
+    "sec_companyfacts": true,
+    "market_breadth": true,
+    "alternative_free_sources": true
+  },
+  "sec": {
+    "user_agent_env": "SEC_USER_AGENT",
+    "default_user_agent": "PaperBot/1.0 contact@example.com",
+    "requests_per_second": 5
+  },
+  "fred": {
+    "api_key_env": "FRED_API_KEY"
+  }
+}

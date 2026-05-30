@@ -1,0 +1,31 @@
+{
+  "initial_capital": 10000.0,
+  "currency": "EUR",
+  "fx_assumption": "USD prices are reported 1:1 into EUR for this first simulation.",
+  "commission_rate": 0.0005,
+  "slippage_rate": 0.0005,
+  "rebalance_days": 5,
+  "max_position_weight": 0.20,
+  "strategies": {
+    "strategy_top5": {
+      "top_n": 5
+    },
+    "strategy_top10": {
+      "top_n": 10
+    },
+    "strategy_top20": {
+      "top_n": 20
+    },
+    "strategy_confidence": {
+      "top_n": 20,
+      "min_confidence": 0.70
+    },
+    "strategy_risk_filtered": {
+      "top_n": 20,
+      "risk_top_n": 10,
+      "vix_high": 30.0,
+      "pct_above_sma200_min": 0.45
+    }
+  }
+}
+

@@ -1,0 +1,10 @@
+{
+  "min_top20_mean_excess_return_5d": 0.0,
+  "min_buy_win_rate": 0.52,
+  "max_acceptable_drawdown": -0.25,
+  "min_number_of_trades": 100,
+  "require_strategy_beats_spy": true,
+  "require_costs_included": true,
+  "require_latest_signals": true,
+  "allow_survivorship_bias_warning": true
+}

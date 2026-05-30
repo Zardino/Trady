@@ -1,0 +1,49 @@
+{
+  "input_root": "FULL_DATASET",
+  "baseline_model_root": "FULL_MODEL_CLASSIFIER",
+  "output_root": "SERIOUS_MODEL",
+  "target": "target_top_20pct_5d",
+  "max_nan_ratio_feature": 0.35,
+  "drop_constant_features": true,
+  "drop_highly_correlated_features": true,
+  "correlation_threshold": 0.97,
+  "correlation_sample_rows": 300000,
+  "fast": {
+    "max_train_rows": 500000,
+    "max_validation_rows": 100000,
+    "iterations": 450
+  },
+  "catboost_base_params": {
+    "loss_function": "Logloss",
+    "eval_metric": "AUC",
+    "learning_rate": 0.03,
+    "depth": 6,
+    "l2_leaf_reg": 10,
+    "random_seed": 42,
+    "early_stopping_rounds": 100,
+    "verbose": 100,
+    "allow_writing_files": false,
+    "thread_count": -1,
+    "auto_class_weights": "Balanced"
+  },
+  "candidates": {
+    "model_a_catboost_baseline": {
+      "depth": 6,
+      "l2_leaf_reg": 10,
+      "iterations": 450
+    },
+    "model_b_catboost_regularized": {
+      "depth": 4,
+      "l2_leaf_reg": 25,
+      "iterations": 400
+    },
+    "model_c_importance_selected": {
+      "depth": 5,
+      "l2_leaf_reg": 15,
+      "initial_iterations": 250,
+      "iterations": 400,
+      "top_features": 40
+    }
+  }
+}
+

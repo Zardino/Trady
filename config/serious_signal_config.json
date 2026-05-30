@@ -1,0 +1,18 @@
+{
+  "strong_buy_rank_cutoff": 5,
+  "buy_rank_cutoff": 20,
+  "weak_sell_rank_cutoff_from_bottom": 50,
+  "sell_rank_cutoff_from_bottom": 20,
+  "top_n_latest": 50,
+  "signal_score_weights": {
+    "probability_rank_pct": 0.70,
+    "probability_top20": 0.20,
+    "momentum_baseline_rank_pct": 0.10
+  },
+  "momentum_baseline_candidates": [
+    "return_20d",
+    "momentum_20d",
+    "return_20d_vs_spy"
+  ]
+}
+
