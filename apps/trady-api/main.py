@@ -3,16 +3,18 @@ Trady API — backend FastAPI in SOLA LETTURA per la dashboard Trady.
 
 Endpoint:
   GET /health           -> stato del servizio
-  GET /broker/snapshot  -> saldo/metriche IBKR paper (shape stabile anche se disconnesso)
+  GET /broker/snapshot  -> saldo/metriche IBKR paper (shape stabile: ready|stale|
+                           disconnected|error). Mai un connect bloccante: legge lo
+                           stato del poller resiliente -> non crasha mai.
 
-NON esiste alcun endpoint di trading: nessun ordine, BUY/SELL, strategia o trading live.
-Pensato per girare in LOCALE (127.0.0.1:8000) dietro il rewrite di Next.
+NON esiste alcun endpoint di trading: nessun ordine, BUY/SELL, strategia o live.
+Gira in LOCALE (127.0.0.1:8000) dietro il rewrite di Next.
 """
 from __future__ import annotations
 
-import asyncio
+import logging
 import os
-import time
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
 try:
@@ -21,14 +23,25 @@ try:
 except Exception:
     pass
 
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+)
+
 from fastapi import FastAPI
 
 import ibkr_client
 
-app = FastAPI(title="Trady API", version="0.1.0", description="Read-only IBKR paper bridge")
 
-_CACHE_TTL = float(os.getenv("SNAPSHOT_CACHE_TTL", "5"))
-_cache: dict[str, object] = {"ts": 0.0, "data": None}
+@asynccontextmanager
+async def lifespan(app: "FastAPI"):
+    # avvia il poller resiliente verso IB Gateway (retry automatico in background)
+    ibkr_client.poller.start()
+    yield
+    ibkr_client.poller.stop()
+
+
+app = FastAPI(title="Trady API", version="0.2.0", description="Read-only IBKR paper bridge", lifespan=lifespan)
 
 
 @app.get("/health")
@@ -43,13 +56,5 @@ async def health() -> dict[str, str]:
 
 @app.get("/broker/snapshot")
 async def broker_snapshot():
-    """Snapshot IBKR paper. Una piccola cache TTL evita di martellare il gateway
-    quando la dashboard fa polling. Sola lettura."""
-    now = time.monotonic()
-    data = _cache.get("data")
-    if data is not None and (now - float(_cache["ts"])) < _CACHE_TTL:
-        return data
-    data = await asyncio.to_thread(ibkr_client.get_snapshot_sync)
-    _cache["data"] = data
-    _cache["ts"] = now
-    return data
+    # immediato, non bloccante: legge lo stato del poller (live o ultimo dato stale)
+    return ibkr_client.poller.get_snapshot()

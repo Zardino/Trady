@@ -2863,3 +2863,19 @@ body {
   .tb-card .tb-value { animation: none; }
   .tb-dot--ok { animation: none; }
 }
+
+/* stato "stale" (dato vecchio, IBKR offline): visibile in ambra, mai nascosto */
+.tb-badge {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #f59e0b;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.30);
+}
+.tb-card .tb-value--stale { color: #f4c77a; }
+.tb-card--stale { box-shadow: inset 3px 0 0 0 rgba(245, 158, 11, 0.6); }

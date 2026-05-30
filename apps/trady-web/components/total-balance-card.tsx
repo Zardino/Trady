@@ -2,22 +2,25 @@
 
 // Card "Total Balance" — unica card collegata a dati reali (IBKR paper, read-only).
 // Legge GET /broker/snapshot (Next rewrite -> backend FastAPI -> IB Gateway).
-// Stati: loading | ready | disconnected | error. Occhiolino per offuscare il
-// saldo + animazione count-up. Nessuna logica di trading.
+// Stati: live (ready) | "Ultimo dato disponibile" (stale, ambra) | "Non connesso"
+// (mai ricevuto) | "Errore". Occhiolino per offuscare + animazione count-up.
+// Nessuna logica di trading.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Eye, EyeOff, WalletCards } from "lucide-react";
 
 type Snapshot = {
-  status: "ready" | "disconnected" | "error";
+  status: "ready" | "stale" | "disconnected" | "error";
+  stale?: boolean;
   account_id: string | null;
   currency: string | null;
   metrics: { net_liquidation: number | null } & Record<string, number | null>;
   positions: unknown[];
   updated_at: string;
+  last_update_age_seconds?: number | null;
 };
 
-const REFRESH_MS = 15000;
+const REFRESH_MS = 10000;
 const HIDE_KEY = "trady-balance-hidden";
 
 function formatBalance(value: number, currency: string | null): string {
@@ -29,11 +32,18 @@ function formatBalance(value: number, currency: string | null): string {
   }
 }
 
+function ageText(age: number | null | undefined): string {
+  if (age == null) return "";
+  if (age < 60) return `${Math.round(age)}s fa`;
+  if (age < 3600) return `${Math.round(age / 60)}m fa`;
+  return `${Math.round(age / 3600)}h fa`;
+}
+
 export function TotalBalanceCard() {
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [hidden, setHidden] = useState(false);
-  const [display, setDisplay] = useState(0); // valore animato (count-up)
+  const [display, setDisplay] = useState(0);
   const rafRef = useRef<number | null>(null);
   const fromRef = useRef(0);
 
@@ -41,15 +51,14 @@ export function TotalBalanceCard() {
     try {
       setHidden(window.localStorage.getItem(HIDE_KEY) === "1");
     } catch {
-      /* localStorage non disponibile: ignora */
+      /* ignora */
     }
   }, []);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
       const res = await fetch("/broker/snapshot", { signal, cache: "no-store" });
-      const data = (await res.json()) as Snapshot;
-      setSnap(data);
+      setSnap((await res.json()) as Snapshot);
     } catch (error) {
       if ((error as Error).name !== "AbortError") {
         setSnap((current) => current ?? {
@@ -76,9 +85,13 @@ export function TotalBalanceCard() {
     };
   }, [load]);
 
-  const netLiq = snap?.status === "ready" ? snap.metrics.net_liquidation : null;
+  const status = snap?.status;
+  const netLiq = status === "ready" || status === "stale" ? snap?.metrics?.net_liquidation ?? null : null;
+  const hasValue = netLiq != null;
+  const live = status === "ready" && hasValue;
+  const isStale = status === "stale" && hasValue;
 
-  // Count-up animation (easeOutCubic) quando il valore arriva o cambia.
+  // count-up (easeOutCubic) quando arriva/cambia un valore numerico
   useEffect(() => {
     if (netLiq == null) {
       setDisplay(0);
@@ -88,6 +101,7 @@ export function TotalBalanceCard() {
     const to = netLiq;
     const start = performance.now();
     const duration = 900;
+    let done = false;
     const tick = (now: number) => {
       const t = Math.min(1, (now - start) / duration);
       const eased = 1 - Math.pow(1 - t, 3);
@@ -95,12 +109,22 @@ export function TotalBalanceCard() {
       if (t < 1) {
         rafRef.current = requestAnimationFrame(tick);
       } else {
+        done = true;
         fromRef.current = to;
       }
     };
     rafRef.current = requestAnimationFrame(tick);
+    // rete di sicurezza: il valore finale deve comparire SEMPRE, anche se
+    // requestAnimationFrame non gira (headless, tab in background, ecc.)
+    const settle = window.setTimeout(() => {
+      if (!done) {
+        setDisplay(to);
+        fromRef.current = to;
+      }
+    }, duration + 150);
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      window.clearTimeout(settle);
     };
   }, [netLiq]);
 
@@ -115,22 +139,37 @@ export function TotalBalanceCard() {
       return next;
     });
 
-  const connected = snap?.status === "ready" && netLiq != null;
   const VisibilityIcon = hidden ? EyeOff : Eye;
 
   let valueText: string;
   if (loading && !snap) valueText = "—";
-  else if (connected) valueText = formatBalance(display, snap!.currency);
-  else valueText = "Non connesso";
+  else if (hasValue) valueText = formatBalance(display, snap!.currency);
+  else valueText = status === "error" ? "Errore" : "Non connesso";
 
-  const detail = connected
-    ? `IBKR paper · ${snap!.account_id ?? ""}`.trim()
-    : snap?.status === "error"
-      ? "Backend non raggiungibile"
-      : "IB Gateway non connesso";
+  let detail: string;
+  let tone: "ok" | "warn";
+  if (live) {
+    detail = `IBKR paper · ${snap!.account_id ?? ""}`.trim();
+    tone = "ok";
+  } else if (isStale) {
+    detail = `Ultimo dato disponibile · ${ageText(snap!.last_update_age_seconds)}`.trim().replace(/·\s*$/, "").trim();
+    tone = "warn";
+  } else if (status === "error") {
+    detail = "Backend non raggiungibile";
+    tone = "warn";
+  } else {
+    detail = "IB Gateway non connesso";
+    tone = "warn";
+  }
+
+  const valueClass =
+    `kpi-value tb-value` +
+    (hidden && hasValue ? " kpi-value--blurred" : "") +
+    (hasValue ? "" : " tb-value--muted") +
+    (isStale ? " tb-value--stale" : "");
 
   return (
-    <article className="kpi-card tb-card">
+    <article className={`kpi-card tb-card${isStale ? " tb-card--stale" : ""}`}>
       <p>
         Total Balance
         <button
@@ -142,14 +181,11 @@ export function TotalBalanceCard() {
         >
           <VisibilityIcon size={16} />
         </button>
+        {isStale ? <span className="tb-badge">stale</span> : null}
       </p>
-      <strong
-        className={`kpi-value tb-value${hidden && connected ? " kpi-value--blurred" : ""}${connected ? "" : " tb-value--muted"}`}
-      >
-        {valueText}
-      </strong>
-      <span className={`tb-detail ${connected ? "tb-detail--ok" : "tb-detail--warn"}`}>
-        <i className={`tb-dot ${connected ? "tb-dot--ok" : "tb-dot--warn"}`} />
+      <strong className={valueClass}>{valueText}</strong>
+      <span className={`tb-detail tb-detail--${tone}`}>
+        <i className={`tb-dot tb-dot--${tone}`} />
         {detail}
       </span>
       <WalletCards className="kpi-art kpi-art--blue" size={38} />
