@@ -9,6 +9,7 @@
 
 import { Briefcase } from "lucide-react";
 import { useBrokerSnapshot } from "@/lib/hooks/use-broker-snapshot";
+import { summarizePositions } from "@/lib/positions";
 
 export function OpenPositionsCard() {
   const { data: snap, isLoading: loading, error } = useBrokerSnapshot();
@@ -18,10 +19,7 @@ export function OpenPositionsCard() {
   const hasData = status === "ready" || status === "stale";
 
   // posizioni effettivamente aperte (quantità non nulla) + split per segno
-  const open = (snap?.positions ?? []).filter((p) => typeof p.quantity === "number" && p.quantity !== 0);
-  const longs = open.filter((p) => (p.quantity as number) > 0).length;
-  const shorts = open.filter((p) => (p.quantity as number) < 0).length;
-  const total = open.length;
+  const { total, longs, shorts } = summarizePositions(snap?.positions);
 
   const tone: "ok" | "warn" = status === "ready" ? "ok" : "warn";
 
