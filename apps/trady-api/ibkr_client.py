@@ -18,11 +18,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 import threading
 import time
 from datetime import datetime, timezone
 from typing import Any, Optional
+
+from config import settings
 
 log = logging.getLogger("trady-api.gateway")
 
@@ -85,12 +86,12 @@ class GatewayPoller:
             log.info("gateway state -> %s %s", state, detail)
 
     def _run(self) -> None:
-        host = os.getenv("IBKR_HOST", "127.0.0.1")
-        port = int(os.getenv("IBKR_PORT", "4002"))
-        client_id = int(os.getenv("IBKR_CLIENT_ID", "11"))
-        account_id = os.getenv("IBKR_ACCOUNT_ID", "DUN049578")
-        timeout = float(os.getenv("IBKR_CONNECT_TIMEOUT", "4"))
-        poll = float(os.getenv("POLL_INTERVAL", "5"))
+        host = settings.ibkr_host
+        port = settings.ibkr_port
+        client_id = settings.ibkr_client_id
+        account_id = settings.ibkr_account_id
+        timeout = settings.ibkr_connect_timeout
+        poll = settings.poll_interval
         backoff_min, backoff_max = 3.0, 30.0
         backoff = backoff_min
 
@@ -205,7 +206,7 @@ class GatewayPoller:
 
     def get_snapshot(self) -> dict[str, Any]:
         """Risposta SEMPRE stabile e immediata (legge solo lo stato condiviso)."""
-        account_default = os.getenv("IBKR_ACCOUNT_ID", "DUN049578")
+        account_default = settings.ibkr_account_id
         with self._lock:
             connected = self.connected
             metrics = self.last_metrics

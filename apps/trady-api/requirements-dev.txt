@@ -1,0 +1,3 @@
+# Dipendenze di sviluppo/test (non necessarie in produzione).
+-r requirements.txt
+pytest>=8.0
