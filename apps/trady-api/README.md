@@ -27,6 +27,20 @@ Shape di `/broker/snapshot`:
 }
 ```
 
+## Struttura
+
+```
+main.py            entrypoint sottile (uvicorn main:app): crea l'app + include i router
+config.py          Settings da env (IBKR host/porta/clientId/account/timeouts/poll) — fonte unica
+schemas.py         modelli Pydantic (BrokerSnapshot/BrokerMetrics/Position/HealthResponse)
+ibkr_client.py     GatewayPoller: thread resiliente verso IB Gateway, snapshot thread-safe
+routers/health.py  GET /health
+routers/broker.py  GET /broker/snapshot
+tests/             pytest (forma snapshot quando IBKR è assente)
+```
+
+Test: `/root/PaperBot/.venv/bin/python -m pytest tests/` (deps dev: `requirements-dev.txt`).
+
 ## Architettura locale (niente porte pubbliche)
 
 ```

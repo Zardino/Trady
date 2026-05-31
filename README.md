@@ -4,9 +4,11 @@ Sistema **Python** multi-stage per costruire dataset azionari S&P 500, addestrar
 di generazione segnali, eseguire backtest e validare progressivamente la robustezza fino a
 una decisione **GO / NO-GO** per paper trading realistico.
 
-> Non c'è integrazione broker, non c'è esecuzione ordini: "paper trading readiness" significa
-> **validazione / gating**, non instradamento di ordini reali. Nessuna dashboard/UI è presente
-> nel progetto (rimossa volutamente).
+> Non c'è esecuzione ordini: "paper trading readiness" significa **validazione / gating**, non
+> instradamento di ordini reali. La pipeline ML resta il cuore del progetto; in `apps/` vive una
+> **dashboard read-only** (Next.js + bridge FastAPI verso IBKR Paper) che mostra solo il saldo del
+> conto, senza alcuna logica di trading. Vedi [apps/trady-web](apps/trady-web/README.md) e
+> [apps/trady-api](apps/trady-api/README.md).
 
 - **Linguaggio:** Python. **Librerie:** pandas, pyarrow, yfinance, requests, catboost, scikit-learn, scipy, rich, lxml.
 - **Esecuzione:** invocazione diretta di script (`python scripts/...`). Nessun packaging/Docker.
@@ -24,6 +26,10 @@ PaperBot/
 ├── config/                    ← 7 config JSON condivise (dati, training, signal, backtest, readiness)
 ├── scripts/                   ← TUTTO il codice (123 script) — vedi scripts/README.md
 ├── docs/                      ← documentazione (audit tecnico datato)
+│
+├── apps/                      ← dashboard read-only (DISACCOPPIATA dalla pipeline ML)
+│   ├── trady-web/             ← Next.js (App Router, TS): src/{app,components,lib,config}
+│   └── trady-api/             ← FastAPI read-only verso IBKR Paper (config/schemas/routers)
 │
 ├── AZIONI/                    ← data lake per-ticker (history/info/...) [gitignored]
 ├── DATI_AGGIUNTIVI/           ← dati macro/SEC/sector/breadth + manifest [gitignored]
@@ -114,6 +120,26 @@ Indice completo degli script: **[scripts/README.md](scripts/README.md)**.
 
 ---
 
+## Dashboard read-only (`apps/`)
+
+Due app **indipendenti** dalla pipeline ML (nessun import incrociato):
+
+- **`apps/trady-web`** — Next.js (TS, App Router). UI; struttura sotto `src/`
+  (`app/` route, `components/` + `components/dashboard/`, `lib/` data-layer, `config/`).
+- **`apps/trady-api`** — FastAPI read-only: espone `/broker/snapshot` (saldo IBKR Paper).
+
+```bash
+# backend (porta 8000)
+cd apps/trady-api && /root/PaperBot/.venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000
+# frontend (porta 3001; proxa /broker/* -> :8000)
+cd apps/trady-web && npm install && npm run dev
+# qualità FE: npm run lint · npm run type-check · npm test    ·    qualità API: pytest
+```
+
+Dettagli: [apps/trady-web/README.md](apps/trady-web/README.md) · [apps/trady-api/README.md](apps/trady-api/README.md).
+
+---
+
 ## Artefatti utili da consultare (output, dopo l'esecuzione)
 
 | File | Cosa contiene |
@@ -143,7 +169,8 @@ Indice completo degli script: **[scripts/README.md](scripts/README.md)**.
 
 - Modelli: CatBoost. Target: `excess_return_5d`, `target_top_20pct_5d`, `target_buy_hold_sell_5d`.
 - Split temporali (da `config/`): train 2000–2018, validation 2019–2021, test 2022–2024, forward 2025→oggi.
-- Nessun test pytest formale: la verifica è basata su runner + report/status JSON generati.
+- Pipeline ML: nessun test pytest formale (verifica via runner + report/status JSON). Le app in
+  `apps/` hanno invece lint, type-check e test (vitest per il web, pytest per l'api).
 - FRED richiede API key gratuita; earnings gratuiti possono essere incompleti; SEC raw JSON non ancora
   trasformato in feature; i fondamentali vanno allineati causalmente per data di filing.
 - Documentazione di approfondimento (snapshot audit datato, parzialmente storico): `docs/project-audit-2026-05-28.txt`.
