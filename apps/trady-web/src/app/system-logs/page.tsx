@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { ChevronLeft, RefreshCw } from "lucide-react";
 import { errorResource, fetchJson, type ResourceResponse, type SystemLog } from "@/lib/trady-api";
 
@@ -22,7 +23,7 @@ export default function SystemLogsPage() {
   return (
     <main className="premium-page">
       <header className="premium-page-header">
-        <a href="/"><ChevronLeft size={18} /> Dashboard</a>
+        <Link href="/"><ChevronLeft size={18} /> Dashboard</Link>
         <div>
           <span>Trady</span>
           <h1>System Logs</h1>

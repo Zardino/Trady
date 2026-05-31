@@ -3,3 +3,6 @@
 /out
 *.tsbuildinfo
 .env*.local
+
+# baseline artifacts (local refactor reference, not committed)
+reference/baseline-*/

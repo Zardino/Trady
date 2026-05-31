@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { errorResource, fetchJson, type ResourceResponse, type TradeRecord } from "@/lib/trady-api";
 
@@ -25,7 +26,7 @@ export default function TradesPage() {
   return (
     <main className="premium-page">
       <header className="premium-page-header">
-        <a href="/"><ChevronLeft size={18} /> Dashboard</a>
+        <Link href="/"><ChevronLeft size={18} /> Dashboard</Link>
         <div>
           <span>Trady</span>
           <h1>All Trades</h1>
