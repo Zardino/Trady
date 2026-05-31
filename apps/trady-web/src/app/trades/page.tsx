@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
-import { errorResource, fetchJson, type ResourceResponse, type TradeRecord } from "@/lib/trady-api";
+import { errorResource, fetchResource } from "@/lib/api/resources";
+import type { ResourceResponse, TradeRecord } from "@/lib/types";
 
 function formatValue(value: number | null) {
   if (typeof value !== "number" || !Number.isFinite(value)) return "Unavailable";
@@ -15,7 +16,7 @@ export default function TradesPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchJson<ResourceResponse<TradeRecord[]>>("/dashboard/trades", controller.signal)
+    fetchResource<ResourceResponse<TradeRecord[]>>("/dashboard/trades", controller.signal)
       .then(setTrades)
       .catch((error) => {
         if ((error as Error).name !== "AbortError") setTrades(errorResource<TradeRecord[]>([], "Broker trades unavailable"));

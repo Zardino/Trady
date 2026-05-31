@@ -1,54 +1,20 @@
 "use client";
 
-// Card "Open Positions" — seconda card collegata a dati reali (IBKR paper, read-only).
-// Stessa fonte della Total Balance: GET /broker/snapshot (Next rewrite -> FastAPI -> IB Gateway).
-// Il backend espone positions: [{ symbol, quantity, avg_cost }]. Da qui deriviamo:
+// Card "Open Positions" — dati reali IBKR (paper, read-only) via hook condiviso
+// useBrokerSnapshot (NESSUNA fetch diretta; stessa fonte della Total Balance).
+// Dal campo positions: [{ symbol, quantity, avg_cost }] deriva:
 //   - totale posizioni aperte = quantity != 0
-//   - long  = quantity > 0
-//   - short = quantity < 0
-// Stati: live (ready) | stale (ambra) | non connesso | errore. Nessuna logica di trading.
+//   - long  = quantity > 0   ·   short = quantity < 0
+// Stati: live (ready) | stale (ambra) | non connesso | errore.
 
-import { useCallback, useEffect, useState } from "react";
 import { Briefcase } from "lucide-react";
-
-type Position = { symbol?: string | null; quantity?: number | null; avg_cost?: number | null };
-
-type Snapshot = {
-  status: "ready" | "stale" | "disconnected" | "error";
-  positions: Position[];
-  last_update_age_seconds?: number | null;
-};
-
-const REFRESH_MS = 10000;
+import { useBrokerSnapshot } from "@/lib/hooks/use-broker-snapshot";
 
 export function OpenPositionsCard() {
-  const [snap, setSnap] = useState<Snapshot | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { data: snap, isLoading: loading, error } = useBrokerSnapshot();
 
-  const load = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const res = await fetch("/broker/snapshot", { signal, cache: "no-store" });
-      setSnap((await res.json()) as Snapshot);
-    } catch (error) {
-      if ((error as Error).name !== "AbortError") {
-        setSnap((current) => current ?? { status: "error", positions: [] });
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    load(controller.signal);
-    const id = window.setInterval(() => load(), REFRESH_MS);
-    return () => {
-      controller.abort();
-      window.clearInterval(id);
-    };
-  }, [load]);
-
-  const status = snap?.status;
+  // status effettivo: dal JSON se c'è dato; "error" su fetch fallita senza dato
+  const status = snap?.status ?? (error ? "error" : undefined);
   const hasData = status === "ready" || status === "stale";
 
   // posizioni effettivamente aperte (quantità non nulla) + split per segno

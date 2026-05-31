@@ -3,14 +3,15 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, RefreshCw } from "lucide-react";
-import { errorResource, fetchJson, type ResourceResponse, type SystemLog } from "@/lib/trady-api";
+import { errorResource, fetchResource } from "@/lib/api/resources";
+import type { ResourceResponse, SystemLog } from "@/lib/types";
 
 export default function SystemLogsPage() {
   const [logs, setLogs] = useState<ResourceResponse<SystemLog[]> | null>(null);
 
   const loadLogs = () => {
     const controller = new AbortController();
-    fetchJson<ResourceResponse<SystemLog[]>>("/dashboard/system-logs?limit=120", controller.signal)
+    fetchResource<ResourceResponse<SystemLog[]>>("/dashboard/system-logs?limit=120", controller.signal)
       .then(setLogs)
       .catch((error) => {
         if ((error as Error).name !== "AbortError") setLogs(errorResource<SystemLog[]>([], "System logs unavailable"));

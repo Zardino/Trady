@@ -24,6 +24,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { TotalBalanceCard } from "@/components/total-balance-card";
 import { OpenPositionsCard } from "@/components/open-positions-card";
+import { BrokerSnapshotProvider } from "@/lib/hooks/use-broker-snapshot";
 
 /* ============================================================================
  * Trady Dashboard — replica statica 1:1 dello screenshot di riferimento.
@@ -169,6 +170,7 @@ export default function Home() {
   return (
     <div className="viewport">
       <div className="stage">
+        <BrokerSnapshotProvider>
         <main className="app theme-dark" aria-label="Trady dashboard">
           <Sidebar />
           <section className="app-main">
@@ -186,6 +188,7 @@ export default function Home() {
             </section>
           </section>
         </main>
+        </BrokerSnapshotProvider>
       </div>
     </div>
   );
